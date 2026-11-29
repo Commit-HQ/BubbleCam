@@ -2,6 +2,10 @@
 
 What's new in each version of BubbleCam, newest first. The version a page was built from is in the footer of the landing pages and the cartoons' page.
 
+## 0.4.1 (2026-11-29)
+
+- The settings ask an easier sum: an addition within ten instead of the times table, which a grown-up answers at a glance and a small child still can't.
+
 ## 0.4.0 (2026-11-18)
 
 Pictures without a touch, and three sounds.
