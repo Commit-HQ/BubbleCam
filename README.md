@@ -31,7 +31,7 @@ BubbleCam is a sister of [BubbleBoard](https://github.com/Commit-HQ/BubbleBoard)
 - 🎬 **A video for the family:** one tap makes an MP4 to save or share.
 - 📴 **Works without the internet**, once it has been opened, and installs on phones, tablets, and computers.
 - 🔒 **Everything stays on the device**, in the browser's storage. There's no server that could see it.
-- ⚙️ **Settings for grown-ups**, behind a sum from the times table: the cartoon's shape, the button's pause, sounds, picture and video quality, and the same sum before deleting a cartoon or making a video.
+- ⚙️ **Settings for grown-ups**, behind an easy sum: the cartoon's shape, the button's pause, sounds, picture and video quality, and the same sum before deleting a cartoon or making a video.
 - 🧰 **Advanced tools**, off until a grown-up wants them: zoom, the ghost's strength, a grid, a self-timer that can keep going by itself, moving and holding pictures, and a video that repeats.
 - 🌍 **Croatian and English.**
 
