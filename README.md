@@ -19,7 +19,7 @@
 
 Kids turn their toys into cartoons, one picture at a time: put a teddy in front of the camera, press the big red button, move it a tiny bit, press again. The last picture floats over the camera like a little ghost, so they see exactly how far they moved it. Press play, and the teddy walks.
 
-BubbleCam is a sister of [BubbleBoard](https://github.com/Commit-HQ/BubbleBoard), made for kindergartens, the parents of their children, and anyone with a toy and a tablet. No sign-ups, no ads, no tracking, and nothing ever leaves the device.
+BubbleCam is a sister of [BubbleBoard](https://github.com/Commit-HQ/BubbleBoard), [BubbleTale](https://github.com/Commit-HQ/BubbleTale), and [BubbleZoo](https://github.com/Commit-HQ/BubbleZoo), made for kindergartens, the parents of their children, and anyone with a toy and a tablet. No sign-ups, no ads, no tracking, and nothing ever leaves the device.
 
 ## What it does
 
