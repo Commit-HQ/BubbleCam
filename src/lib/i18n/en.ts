@@ -231,6 +231,7 @@ export const en = {
 			mixer: 'How loud the cartoon’s sounds are, and deleting them',
 			finishRecording: 'Finish recording',
 			recording: 'Recording…',
+			recordingIn: (seconds: number) => `Recording in ${seconds}`,
 			hasSound: withSounds,
 			voiceProblems: {
 				denied:

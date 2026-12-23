@@ -229,6 +229,7 @@ export const hr: Messages = {
 			mixer: 'Glasnoća i brisanje zvukova crtića',
 			finishRecording: 'Završi snimanje',
 			recording: 'Snimam…',
+			recordingIn: (seconds: number) => `Snimanje za ${seconds}`,
 			hasSound: withSounds,
 			voiceProblems: {
 				denied:

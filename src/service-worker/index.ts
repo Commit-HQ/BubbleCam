@@ -10,7 +10,7 @@
 import { version } from '$app/env';
 import { assets, immutable, prerendered } from '$app/manifest';
 import { self } from '$app/service-worker';
-import { isAppPath } from '#lib/paths.ts';
+import { isAppPath, localizedPath, pathLocale } from '#lib/paths.ts';
 
 const prefix = 'bubblecam-';
 const current = `${prefix}${version}`;
@@ -62,7 +62,7 @@ async function respond(request: Request, url: URL) {
 		try {
 			return await fetch(request);
 		} catch {
-			return (await cache.match(request, { ignoreSearch: true })) ?? missing(cache);
+			return (await cache.match(request, { ignoreSearch: true })) ?? missing(cache, url);
 		}
 	}
 	// The app's pages and the build's files: this version's, else the previous version's, which a page still
@@ -74,11 +74,11 @@ async function respond(request: Request, url: URL) {
 	try {
 		return await fetch(request);
 	} catch {
-		return page ? missing(cache) : Response.error();
+		return page ? missing(cache, url) : Response.error();
 	}
 }
 
-/** The popped bubble, for a page that isn't on the device while there's no network. */
-async function missing(cache: Cache) {
-	return (await cache.match('/404')) ?? Response.error();
+/** The popped bubble, in the address's language, for a page that isn't on the device while there's no network. */
+async function missing(cache: Cache, { pathname }: URL) {
+	return (await cache.match(localizedPath('/404', pathLocale(pathname)))) ?? Response.error();
 }

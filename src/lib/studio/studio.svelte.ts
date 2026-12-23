@@ -297,14 +297,17 @@ export class Studio {
 	}
 
 	async startCamera() {
+		// A sound being recorded keeps the camera closed and its countdown going: the way back opens it (`live`).
+		if (this.taking) return;
 		// A phone opens one camera at a time, so one that's on is closed first.
 		this.stopCamera();
 		if (this.#closed || !this.#video) return;
-		// Only the latest start keeps its camera, as when the app comes back into view during a switch.
+		// Only the latest start counts, as when the app comes back into view during a switch. One that's been given
+		// up changes nothing, whether its camera opens or fails.
 		const start = this.#starts;
 		this.camera = 'starting';
 		try {
-			const stream = await this.#open();
+			const stream = await this.#open(start);
 			if (start !== this.#starts) return closeCamera(stream);
 			this.#stream = stream;
 			this.mirrored = facesUser(stream);
@@ -316,25 +319,28 @@ export class Studio {
 					video.addEventListener('loadedmetadata', resolve, { once: true })
 				);
 			}
+			if (start !== this.#starts) return;
 			this.source = { width: video.videoWidth, height: video.videoHeight };
 			this.camera = 'on';
 			this.#hearWith(stream);
 			this.cameras = await countCameras();
 		} catch (error) {
-			this.camera = problemOf(error);
+			if (start === this.#starts) this.camera = problemOf(error);
 		}
 	}
 
 	/**
 	 * Opens the camera, together with the microphone while a clap is listened for. Where the microphone can't be
-	 * had, the camera opens alone, and the studio goes on without the clap and says why.
+	 * had, the camera opens alone, and the studio goes on without the clap and says why, unless this `start` has
+	 * been given up.
 	 */
-	async #open() {
+	async #open(start: number) {
 		if (this.trigger === 'clap') {
 			this.#listen();
 			try {
 				return await openCameraAndMicrophone(this.facing, this.#cameraLong(), earConstraints);
 			} catch (error) {
+				if (start !== this.#starts) throw error;
 				this.#giveUpClaps(problemOf(error));
 			}
 		}
@@ -381,10 +387,10 @@ export class Studio {
 
 	/**
 	 * The app goes into the background, which stops the camera and the microphone anyway: the camera is let go,
-	 * and a voice being recorded is given up, back at the camera.
+	 * and a sound being recorded is given up, back at the camera, which the page opens again once it's in view.
 	 */
 	hide() {
-		if (this.taking) this.live();
+		if (this.taking) this.#showCamera();
 		this.stopCamera();
 	}
 
@@ -716,12 +722,17 @@ export class Studio {
 
 	/** Back to the camera. */
 	live() {
+		this.#showCamera();
+		// The camera stopped if a voice was recorded.
+		if (this.camera === 'off') void this.startCamera();
+	}
+
+	/** Gives the viewfinder back to the camera, on or off. */
+	#showCamera() {
 		this.#stopPlaying();
 		this.mode = 'live';
 		this.selected = -1;
 		this.showing = -1;
-		// The camera stopped if a voice was recorded.
-		if (this.camera === 'off') void this.startCamera();
 	}
 
 	/** Stops the film and its voice, a countdown, and a recording under way, which is given up. */
@@ -876,11 +887,14 @@ export class Studio {
 		);
 	}
 
-	/** Closes the studio. Pictures still being encoded or saved finish first. */
+	/**
+	 * Closes the studio. Pictures still being encoded or saved finish first, and a film that was waiting for them
+	 * to play doesn't start any more.
+	 */
 	close() {
 		this.#closed = true;
 		void this.setTrigger('off');
-		this.#stopPlaying();
+		this.#showCamera();
 		this.stopCamera();
 		void this.#writes.finally(() => this.#shutter.close());
 	}

@@ -206,6 +206,7 @@
 					class={smallButton}
 					aria-label={studio.mode === 'play' ? t.studio.mixer : t.studio.tools}
 					aria-pressed={studio.mode === 'play' ? mixer : studio.mode === 'live' && tools}
+					disabled={studio.taking !== undefined}
 					onclick={openTools}
 				>
 					<Icon name="slidersHorizontal" class="size-6" />
@@ -216,7 +217,7 @@
 					type="button"
 					class={smallButton}
 					aria-label={t.studio.flip}
-					disabled={studio.camera === 'starting'}
+					disabled={studio.camera === 'starting' || studio.taking !== undefined}
 					onclick={() => studio.flip()}
 				>
 					<Icon name="switchCamera" class="size-6" />
@@ -236,7 +237,7 @@
 	</header>
 
 	<div class="view min-h-0 min-w-0 p-3">
-		<Viewfinder {studio} t={t.studio} seconds={t.seconds} {tools} {mixer} />
+		<Viewfinder {studio} t={t.studio} seconds={t.seconds} {tools} bind:mixer />
 	</div>
 
 	<div class="strip min-w-0 px-3 pb-1">

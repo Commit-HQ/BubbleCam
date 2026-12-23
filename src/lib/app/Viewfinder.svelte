@@ -4,7 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
 	import { fit } from '#lib/studio/geometry.ts';
-	import { layers } from '#lib/studio/films.ts';
+	import { layers, type Layer } from '#lib/studio/films.ts';
 	import {
 		ghostRange,
 		holdRange,
@@ -40,7 +40,7 @@
 		t,
 		seconds,
 		tools = false,
-		mixer = false
+		mixer = $bindable(false)
 	}: {
 		studio: Studio;
 		t: Messages['app']['studio'];
@@ -92,6 +92,12 @@
 
 	/** Whether this browser can record a voice. */
 	let records = $state(false);
+
+	/** Records one of the three sounds open over the film. When it can't be, they make way for the reason. */
+	async function recordOver(layer: Layer) {
+		await studio.record(layer);
+		if (studio.voiceProblem) mixer = false;
+	}
 
 	onMount(() => {
 		records = recordsVoice();
@@ -161,7 +167,7 @@
 			{/key}
 		{/if}
 
-		{#if problem}
+		{#if problem && studio.mode === 'live'}
 			<div class="absolute inset-0 grid place-items-center bg-dusk p-5 text-center">
 				<div class="grid max-w-sm justify-items-center gap-2">
 					<Bear class="mb-1 h-16 w-auto opacity-80" />
@@ -384,7 +390,7 @@
 								type="button"
 								class="{layerButton} {has ? 'text-sun' : 'text-white'}"
 								aria-label={has ? t.sounds.again[layer] : t.sounds.record[layer]}
-								onclick={() => studio.record(layer)}
+								onclick={() => recordOver(layer)}
 							>
 								<Icon name={layerIcons[layer]} class="size-6" />
 								<span class="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-coral"></span>
@@ -486,13 +492,13 @@
 		{/if}
 
 		{#if studio.counting}
-			<!-- The self-timer's countdown: time to take the hand away, or to get into the picture. The hint and the
-			tools make way for it. -->
+			<!-- The self-timer's countdown, time to take the hand away or to get into the picture, or the one to
+			recording a sound. The hint and the tools make way for it. -->
 			{#key studio.counting}
 				<p
 					class="count pointer-events-none absolute inset-0 grid place-items-center font-display text-[9rem] leading-none font-bold text-white"
 					role="timer"
-					aria-label={t.counting(studio.counting)}
+					aria-label={studio.taking ? t.recordingIn(studio.counting) : t.counting(studio.counting)}
 				>
 					{studio.counting}
 				</p>
