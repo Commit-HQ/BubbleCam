@@ -2,6 +2,16 @@
 
 What's new in each version of BubbleCam, newest first. The version a page was built from is in the footer of the landing pages and the cartoons' page.
 
+## 0.4.2 (2026-12-23)
+
+- Switching cameras no longer stops a sound from being recorded: the button for it, and the one for the tools, are dimmed until the recording is over.
+- Where the camera isn't allowed or there's none, the message about it no longer covers a playing cartoon or a picture being looked at.
+- Leaving the app in the middle of a recording no longer turns the camera on, and a camera that answers late no longer covers a working one with "The camera is busy".
+- A cartoon left right after play was pressed no longer plays its sounds on the cartoons' page.
+- With the advanced tools, the reason a sound couldn't be recorded is no longer hidden under the three sounds, and a camera problem no longer ends the countdown to a recording while the shutter listens for a clap.
+- A screen reader says "Recording in 3" before a sound is recorded, where it used to say "A picture in 3".
+- Without a network, an address in English that doesn't exist shows the English page.
+
 ## 0.4.1 (2026-11-29)
 
 - The settings ask an easier sum: an addition within ten instead of the times table, which a grown-up answers at a glance and a small child still can't.
