@@ -77,7 +77,6 @@ export const hr: Messages = {
 		copy: 'Nešto se na ovoj stranici pokvarilo. Obično pomogne vratiti se natrag.',
 		missingTitle: 'Ova je stranica pukla',
 		missingCopy: 'Kao balon od sapunice. Možda je adresa pogrešna ili je stranica premještena.',
-		home: 'Na početnu',
 		app: 'Na moje crtiće'
 	},
 	app: {
@@ -230,7 +229,7 @@ export const hr: Messages = {
 			mixer: 'Glasnoća i brisanje zvukova crtića',
 			finishRecording: 'Završi snimanje',
 			recording: 'Snimam…',
-			hasSound: (count: number) => withSounds(count),
+			hasSound: withSounds,
 			voiceProblems: {
 				denied:
 					'Mikrofon nije dopušten. Dopusti ga za ovu stranicu u postavkama preglednika, pa pokušaj ponovno.',

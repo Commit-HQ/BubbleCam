@@ -80,7 +80,6 @@
 	}
 
 	function save() {
-		studio.stopTimer();
 		studio.live();
 		// The tap is what lets a video that's recorded as the cartoon plays hear the cartoon's sounds.
 		if (studio.sounded) wake();

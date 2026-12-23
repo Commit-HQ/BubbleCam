@@ -76,7 +76,7 @@
 		<div class="flex items-center gap-2">
 			<LanguageSwitch locale={data.locale} />
 			<div class="hidden sm:block">
-				<ActionLink href={app} label={t.nav.open} icon="camera" size="small" />
+				<ActionLink href={app} label={t.nav.open} icon="camera" />
 			</div>
 		</div>
 	</SiteHeader>

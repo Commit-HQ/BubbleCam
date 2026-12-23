@@ -16,11 +16,11 @@
 // long as the trigger does. Both are off whenever the studio opens. Browser-only.
 
 import { Claps, Ear, earConstraints, hearEvery } from './clap.ts';
-import { decode } from './decode.ts';
+import { show } from './decode.ts';
 import {
-	CameraError,
 	closeCamera,
 	countCameras,
+	dropMicrophone,
 	facesUser,
 	openCamera,
 	openCameraAndMicrophone,
@@ -33,7 +33,6 @@ import {
 	createFilm,
 	deleteFrame,
 	getFilm,
-	getImage,
 	getThumbs,
 	holdFrame,
 	keepFilms,
@@ -56,6 +55,7 @@ import {
 	pictureQuality,
 	saveSettings,
 	volumeRange,
+	within,
 	zoomRange,
 	type Settings
 } from './settings.ts';
@@ -75,7 +75,7 @@ import {
 	wake
 } from './sound.ts';
 import { Eye, lookEvery, Stillness, type StillState } from './stillness.ts';
-import { openMicrophone, roomSound, VoiceRecorder } from './voice.ts';
+import { openRecorder, roomSound, type VoiceRecorder } from './voice.ts';
 
 /** The three speeds a child picks from, in pictures a second. */
 export const speeds = { slow: 5, walk: 8, fast: 12 } as const;
@@ -89,8 +89,8 @@ export function speedOf(fps: number): Speed {
 	);
 }
 
-/** A picture in the strip, with its thumbnail's address once it has been encoded. */
-export type Frame = { id: string; thumb: string | undefined };
+/** A picture in the strip, with its thumbnail once it has been encoded. */
+export type Frame = { id: string; thumb: Blob | undefined };
 
 /** What the viewfinder shows: the camera, one picture taken earlier, or the film playing. */
 export type Mode = 'live' | 'review' | 'play';
@@ -102,8 +102,9 @@ export type Trigger = 'off' | 'still' | 'clap';
 
 /** What just happened, for screen readers. */
 export type Event =
-	| { type: 'taken' | 'removed' | 'moved'; count: number }
-	| { type: 'voiced' | 'unvoiced'; count: number; layer: Layer };
+	| { type: 'taken' | 'moved'; count: number }
+	| { type: 'removed' }
+	| { type: 'voiced' | 'unvoiced'; layer: Layer };
 
 /** How many seconds are counted down before a voice is recorded: time to draw breath. */
 const voiceCountdown = 3;
@@ -129,12 +130,6 @@ function rememberedFacing(): Facing {
 	}
 }
 
-/** A thumbnail's address on the page, for a blob from the device. */
-const addressOf = (blob: Blob | undefined) => (blob ? URL.createObjectURL(blob) : undefined);
-
-const within = (range: { min: number; max: number }, value: number) =>
-	Math.min(range.max, Math.max(range.min, value));
-
 export class Studio {
 	/**
 	 * What a grown-up set, as it's followed: what belongs to the advanced tools only while they're on. The
@@ -158,11 +153,11 @@ export class Studio {
 	showing = $state(-1);
 	ghost = $state(true);
 	/** How strongly the ghost shows, as an opacity. */
-	ghostStrength = $state(defaults.ghost);
+	ghostStrength = $derived(this.settings.ghost);
 	/** Whether lines divide the camera's picture in thirds. */
-	grid = $state(false);
+	grid = $derived(this.settings.grid);
 	/** The self-timer: how many seconds the big button counts down before a picture, or 0 without one. */
-	timer = $state(0);
+	timer = $derived(this.settings.timer);
 	/**
 	 * Whether the self-timer counts down again after each picture, so the pictures take themselves until the
 	 * big button stops them. Off whenever the studio opens, so a series never starts by surprise.
@@ -224,8 +219,6 @@ export class Studio {
 	#shutter = new Shutter();
 	#player: Player | undefined;
 	#writes: Promise<unknown> = Promise.resolve();
-	/** Pictures deleted, whose files are no longer wanted if they're still being encoded. */
-	#removed = new Set<string>();
 	#closed = false;
 	#starts = 0;
 	/** When the big button has rested from its last press, by the page's clock. */
@@ -241,24 +234,18 @@ export class Studio {
 	#clapped: ReturnType<typeof setTimeout> | undefined;
 	/** Until when sounds aren't taken for claps, by the page's clock: the studio's own click is one. */
 	#deaf = 0;
-	/** The recorder while a voice is recorded, and the microphone from when it opens until the recorder has it. */
+	/** The recorder a sound is recorded with, from when its microphone opens to the end of the recording. */
 	#recorder: VoiceRecorder | undefined;
-	#microphone: MediaStream | undefined;
 	/** Counts recordings begun and ended, so a microphone that opens late for one given up is let go. */
 	#takes = 0;
-	/** Whether a voice is on its way to being recorded or is being recorded, from the tap to the end. */
-	#voicing = false;
-	/** The sounds decoded for playing, each with the file it was decoded from. */
-	#spoken = new Map<Layer, { file: Blob; sound: AudioBuffer | undefined }>();
+	/** The film's sounds, decoded for playing, by their files, or undefined for one that can't be read. */
+	#spoken = new WeakMap<Blob, AudioBuffer | undefined>();
 	/** Called when a new film gets its ID, with its first picture. */
 	onstart: ((id: string) => void) | undefined;
 
 	/** Follows what a grown-up set on this device, from before the camera and the film are opened. */
 	configure() {
 		this.settings = inForce(loadSettings());
-		this.ghostStrength = this.settings.ghost;
-		this.grid = this.settings.grid;
-		this.timer = this.settings.timer;
 		this.#claps.keenness = this.settings.clap;
 		mute(!this.settings.sounds);
 	}
@@ -276,16 +263,12 @@ export class Studio {
 			const { frames, holds, voice, ambience, music, volumes, ...rest } = film;
 			this.film = rest;
 			this.holds = holds ?? {};
-			this.sounds = {
-				...(voice && { voice }),
-				...(ambience && { ambience }),
-				...(music && { music })
-			};
-			this.volumes = { voice: 1, ambience: 1, music: 1, ...volumes };
+			this.sounds = { voice, ambience, music };
+			this.volumes = { ...this.volumes, ...volumes };
 			this.speed = speedOf(film.fps);
 			const thumbs = await getThumbs(frames);
-			this.frames = frames.map((frame) => ({ id: frame, thumb: addressOf(thumbs.get(frame)) }));
-			this.#write(() => this.#drawGhost());
+			this.frames = frames.map((frame) => ({ id: frame, thumb: thumbs.get(frame) }));
+			this.#drawGhost();
 		}
 		this.loaded = true;
 	}
@@ -295,7 +278,7 @@ export class Studio {
 		this.#video = video;
 		this.#ghost = ghost;
 		this.#screen = screen;
-		this.#player = new Player(screen, getImage);
+		this.#player = new Player(screen);
 		this.#player.onshow = (index) => {
 			this.showing = index;
 			if (index !== 0) return;
@@ -314,16 +297,15 @@ export class Studio {
 	}
 
 	async startCamera() {
-		this.#closeEar();
-		closeCamera(this.#stream);
-		this.#stream = undefined;
+		// A phone opens one camera at a time, so one that's on is closed first.
+		this.stopCamera();
 		if (this.#closed || !this.#video) return;
 		// Only the latest start keeps its camera, as when the app comes back into view during a switch.
-		const start = ++this.#starts;
+		const start = this.#starts;
 		this.camera = 'starting';
 		try {
 			const stream = await this.#open();
-			if (this.#closed || start !== this.#starts) return closeCamera(stream);
+			if (start !== this.#starts) return closeCamera(stream);
 			this.#stream = stream;
 			this.mirrored = facesUser(stream);
 			const video = this.#video;
@@ -339,7 +321,7 @@ export class Studio {
 			this.#hearWith(stream);
 			this.cameras = await countCameras();
 		} catch (error) {
-			this.camera = error instanceof CameraError ? error.problem : 'unsupported';
+			this.camera = problemOf(error);
 		}
 	}
 
@@ -349,11 +331,11 @@ export class Studio {
 	 */
 	async #open() {
 		if (this.trigger === 'clap') {
-			listen(true);
+			this.#listen();
 			try {
 				return await openCameraAndMicrophone(this.facing, this.#cameraLong(), earConstraints);
 			} catch (error) {
-				this.#giveUpClaps(error instanceof CameraError ? error.problem : problemOf(error));
+				this.#giveUpClaps(problemOf(error));
 			}
 		}
 		return openCamera(this.facing, this.#cameraLong());
@@ -366,17 +348,15 @@ export class Studio {
 		try {
 			this.#ear = new Ear(soundContext(), stream);
 		} catch {
-			dropMicrophone(stream);
 			this.#giveUpClaps('unsupported');
 		}
 	}
 
+	/** Turns the trigger that listens for a clap off, and says why. */
 	#giveUpClaps(problem: CameraProblem) {
 		if (this.trigger !== 'clap') return;
-		this.trigger = 'off';
+		void this.setTrigger('off');
 		this.triggerProblem = problem;
-		this.#unlisten();
-		this.#watch();
 	}
 
 	#closeEar() {
@@ -384,9 +364,9 @@ export class Studio {
 		this.#ear = undefined;
 	}
 
-	/** Lets the page's sound mix with other sound again, unless the microphone is still listened to for claps. */
-	#unlisten() {
-		listen(this.trigger === 'clap' && !this.#closed);
+	/** Has the page listen while a sound is recorded or a clap is listened for, and mix with other sound after. */
+	#listen() {
+		listen(this.taking !== undefined || this.trigger === 'clap');
 	}
 
 	/**
@@ -404,13 +384,13 @@ export class Studio {
 	 * and a voice being recorded is given up, back at the camera.
 	 */
 	hide() {
-		if (this.#voicing) this.live();
+		if (this.taking) this.live();
 		this.stopCamera();
 	}
 
 	/** Lets the camera go. */
 	stopCamera() {
-		this.stopTimer();
+		this.#stopTimer();
 		this.#starts++;
 		this.#closeEar();
 		closeCamera(this.#stream);
@@ -427,8 +407,6 @@ export class Studio {
 		} catch {
 			// Remembering is a nicety.
 		}
-		// A phone opens one camera at a time, so the other is closed first.
-		this.stopCamera();
 		await this.startCamera();
 	}
 
@@ -441,7 +419,7 @@ export class Studio {
 		const now = performance.now();
 		if (now < this.#rested || !this.#ready()) return;
 		this.#rested = now + this.rest;
-		if (this.counting) this.stopTimer();
+		if (this.counting) this.#stopTimer();
 		else if (this.timer) this.#countToPicture();
 		else this.#take();
 	}
@@ -455,7 +433,7 @@ export class Studio {
 		const heard = this.trigger === 'clap';
 		this.trigger = trigger;
 		this.triggerProblem = undefined;
-		this.stopTimer();
+		this.#stopTimer();
 		this.#watch();
 		if (trigger === 'clap') {
 			// The tap is what lets the page's sound start, which listening is a part of.
@@ -464,7 +442,7 @@ export class Studio {
 		} else if (heard) {
 			this.#closeEar();
 			if (this.#stream) dropMicrophone(this.#stream);
-			this.#unlisten();
+			this.#listen();
 		}
 	}
 
@@ -478,7 +456,6 @@ export class Studio {
 		this.stillness = 'waiting';
 		this.settled = 0;
 		this.loudness = 0;
-		if (this.#closed) return;
 		if (this.trigger === 'still') this.#watching = setInterval(() => this.#look(), lookEvery);
 		if (this.trigger === 'clap') this.#watching = setInterval(() => this.#hear(), hearEvery);
 	}
@@ -520,9 +497,7 @@ export class Studio {
 		if (!clap) return;
 		this.claps++;
 		this.#deaf = now + clapWait + 100;
-		this.#clapped = setTimeout(() => {
-			if (this.trigger === 'clap') this.#fire();
-		}, clapWait);
+		this.#clapped = setTimeout(() => this.#fire(), clapWait);
 	}
 
 	/** What a trigger does when it goes off: what the big button would, short of stopping a countdown. */
@@ -562,15 +537,14 @@ export class Studio {
 	}
 
 	/** Stops a countdown, as when the big button is pressed again, or the camera gives way to something else. */
-	stopTimer() {
+	#stopTimer() {
 		clearTimeout(this.#countdown);
 		this.counting = 0;
 	}
 
 	/** Sets the self-timer's seconds, or turns it off with 0, and keeps it for the next time. */
 	setTimer(seconds: number) {
-		this.stopTimer();
-		this.timer = seconds;
+		this.#stopTimer();
 		if (!seconds) this.again = false;
 		this.#keep({ timer: seconds });
 	}
@@ -604,14 +578,14 @@ export class Studio {
 			const files = await picture.catch(() => undefined);
 			// A picture that couldn't be encoded leaves the strip as if it had been deleted.
 			if (!files) {
-				this.#removed.add(id);
 				this.frames = this.frames.filter((frame) => frame.id !== id);
 				return;
 			}
-			if (this.#removed.has(id)) return;
-			// The strip shows the thumbnail as soon as it's encoded, whether or not the device can keep it.
+			// One deleted while it was being encoded has left the strip, and isn't kept.
 			const frame = this.frames.find((frame) => frame.id === id);
-			if (frame) frame.thumb = addressOf(files.thumb);
+			if (!frame) return;
+			// The strip shows the thumbnail as soon as it's encoded, whether or not the device can keep it.
+			frame.thumb = files.thumb;
 			await addFrame(film.id, id, files.image, files.thumb);
 		});
 		return true;
@@ -620,41 +594,35 @@ export class Studio {
 	/** Starts a new film, shaped like the camera's picture, with its first picture. */
 	#start(source: Size) {
 		const now = Date.now();
-		const film: Film = {
+		const film = {
 			id: crypto.randomUUID(),
 			created: now,
 			updated: now,
 			...filmSize(source, this.settings.shape, pictureQuality[this.settings.pictures].long),
-			fps: speeds[this.speed],
-			frames: []
+			fps: speeds[this.speed]
 		};
-		const { frames, ...rest } = film;
-		this.film = rest;
-		this.#write(() => createFilm(film));
+		this.film = film;
+		this.#write(() => createFilm({ ...film, frames: [] }));
 		void keepFilms();
 		this.onstart?.(film.id);
-		return rest;
+		return film;
 	}
 
 	/** Deletes the picture being looked at, or else the last one taken. */
 	remove() {
-		const film = this.film;
-		if (this.mode === 'play' || !film) return;
+		if (this.mode === 'play') return;
 		const index = this.mode === 'review' ? this.selected : this.frames.length - 1;
 		const frame = this.frames[index];
 		if (!frame) return;
 		const last = index === this.frames.length - 1;
-		this.#removed.add(frame.id);
 		this.frames.splice(index, 1);
 		delete this.holds[frame.id];
-		// After the strip's thumbnail has had its moment to leave.
-		if (frame.thumb) setTimeout(() => URL.revokeObjectURL(frame.thumb!), 1000);
-		this.event = { type: 'removed', count: this.frames.length };
+		this.event = { type: 'removed' };
 		pop();
 		tap();
 		this.#deaf = performance.now() + ownSound;
-		this.#write(() => deleteFrame(film.id, frame.id));
-		if (last) this.#write(() => this.#drawGhost());
+		this.#change((film) => deleteFrame(film, frame.id));
+		if (last) this.#drawGhost();
 		if (this.mode === 'review') {
 			if (this.frames.length) this.select(Math.min(index, this.frames.length - 1));
 			else this.live();
@@ -676,11 +644,9 @@ export class Studio {
 
 	/** Keeps the pictures' order after `move`, and shows the last one as the ghost, which may be another now. */
 	moved() {
-		const film = this.film;
-		if (!film) return;
 		const order = this.frames.map((frame) => frame.id);
-		this.#write(() => orderFrames(film.id, order));
-		this.#write(() => this.#drawGhost());
+		this.#change((film) => orderFrames(film, order));
+		this.#drawGhost();
 	}
 
 	/** Moves the picture being looked at one place earlier or later: what dragging does, for one press. */
@@ -702,13 +668,11 @@ export class Studio {
 
 	/** Sets how strongly the ghost shows, and keeps it for the next time. */
 	setGhostStrength(strength: number) {
-		this.ghostStrength = within(ghostRange, strength);
-		this.#keep({ ghost: this.ghostStrength });
+		this.#keep({ ghost: within(ghostRange, strength) });
 	}
 
 	/** Shows or hides the grid over the camera, and keeps it for the next time. */
 	setGrid(grid: boolean) {
-		this.grid = grid;
 		this.#keep({ grid });
 	}
 
@@ -731,30 +695,23 @@ export class Studio {
 
 	/** Keeps how long the picture being looked at is held, after `hold`. */
 	held() {
-		const film = this.film;
 		const frame = this.frames[this.selected];
-		if (!film || !frame) return;
+		if (!frame) return;
 		const seconds = this.holds[frame.id] ?? 0;
-		this.#write(() => holdFrame(film.id, frame.id, seconds));
+		this.#change((film) => holdFrame(film, frame.id, seconds));
 	}
 
 	/** Shows one picture taken earlier, big, in place of the camera. */
 	select(index: number) {
-		if (!this.frames[index]) return;
+		const id = this.frames[index]?.id;
+		if (!id) return;
 		this.#stopPlaying();
 		this.mode = 'review';
 		this.selected = index;
 		this.showing = -1;
-		const id = this.frames[index].id;
+		const wanted = () => this.mode === 'review' && this.frames[this.selected]?.id === id;
 		// The picture may still be on its way to the device.
-		this.#write(async () => {
-			const picture = await decode(getImage, id);
-			const screen = this.#screen;
-			if (screen && picture && this.mode === 'review' && this.frames[this.selected]?.id === id) {
-				draw(screen, picture);
-			}
-			picture?.close();
-		});
+		this.#write(() => show(this.#screen, id, wanted));
 	}
 
 	/** Back to the camera. */
@@ -764,12 +721,12 @@ export class Studio {
 		this.selected = -1;
 		this.showing = -1;
 		// The camera stopped if a voice was recorded.
-		if (this.camera === 'off' && !this.#closed) void this.startCamera();
+		if (this.camera === 'off') void this.startCamera();
 	}
 
 	/** Stops the film and its voice, a countdown, and a recording under way, which is given up. */
 	#stopPlaying() {
-		this.stopTimer();
+		this.#stopTimer();
 		void this.#endRecording(false);
 		this.#player?.stop();
 		hush();
@@ -788,22 +745,20 @@ export class Studio {
 		// The tap that plays the film is what lets its sounds be heard, a moment later.
 		if (this.sounded) wake();
 		this.#write(async () => {
-			for (const layer of layers) {
-				const file = sounds[layer];
-				if (!file) this.#spoken.delete(layer);
-				else if (this.#spoken.get(layer)?.file !== file) {
-					this.#spoken.set(layer, { file, sound: await decodeVoice(file) });
-				}
-			}
-			if (this.mode === 'play' && !this.#voicing)
-				this.#player?.play(ids, speeds[this.speed], holds);
+			await Promise.all(
+				Object.values(sounds).map(async (file) => {
+					if (file && !this.#spoken.has(file)) this.#spoken.set(file, await decodeVoice(file));
+				})
+			);
+			if (this.mode === 'play' && !this.taking) this.#player?.play(ids, speeds[this.speed], holds);
 		});
 	}
 
 	/** Starts the film's sounds together, each as loud as it's set. */
 	#speak() {
 		const heard = layers.flatMap((layer) => {
-			const sound = this.sounds[layer] && this.#spoken.get(layer)?.sound;
+			const file = this.sounds[layer];
+			const sound = file && this.#spoken.get(file);
 			return sound ? [{ name: layer, sound, volume: this.volumes[layer] }] : [];
 		});
 		if (heard.length) speak(heard);
@@ -820,10 +775,8 @@ export class Studio {
 
 	/** Keeps how loud one of the film's sounds plays, after `setVolume`. */
 	keepVolume(layer: Layer) {
-		const film = this.film;
-		if (!film) return;
 		const volume = this.volumes[layer];
-		this.#write(() => setVolume(film.id, layer, volume));
+		this.#change((film) => setVolume(film, layer, volume));
 	}
 
 	/**
@@ -833,10 +786,8 @@ export class Studio {
 	 * anything else that stops the film gives it up.
 	 */
 	async record(layer: Layer = 'voice') {
-		const film = this.film;
-		if (!film || this.frames.length < 2 || this.#voicing) return;
+		if (this.frames.length < 2 || this.taking) return;
 		this.#stopPlaying();
-		this.#voicing = true;
 		this.taking = layer;
 		this.mode = 'play';
 		this.selected = -1;
@@ -846,49 +797,24 @@ export class Studio {
 		const take = ++this.#takes;
 		const ids = this.frames.map((frame) => frame.id);
 		const holds = $state.snapshot(this.holds);
-		const first = decode(getImage, ids[0]);
+		// The film's first picture waits on screen while the microphone opens and the seconds are counted down.
+		void show(this.#screen, ids[0], () => take === this.#takes);
 		try {
-			listen(true);
+			this.#listen();
 			// A voice is tidied up by the phone; noises and music are recorded as the room sounds.
-			const microphone = await openMicrophone(layer === 'voice' ? true : roomSound);
+			const recorder = await openRecorder(layer === 'voice' ? true : roomSound);
 			// Given up while the browser was asking.
-			if (take !== this.#takes || this.mode !== 'play') {
-				closeCamera(microphone);
-				return void first.then((picture) => picture?.close());
-			}
-			this.#microphone = microphone;
+			if (take !== this.#takes) return void recorder.stop();
+			this.#recorder = recorder;
 		} catch (error) {
-			this.#unlisten();
-			void first.then((picture) => picture?.close());
 			if (take !== this.#takes) return;
 			// The film plays on, with why it has no voice yet.
-			this.#voicing = false;
 			this.play();
-			this.voiceProblem = error instanceof CameraError ? error.problem : 'unsupported';
+			this.voiceProblem = problemOf(error);
 			return;
 		}
-		// The film's first picture waits on screen while the seconds are counted down.
-		const picture = await first;
-		if (picture && this.#screen && take === this.#takes) draw(this.#screen, picture);
-		picture?.close();
-		if (take !== this.#takes) return;
-		this.#count(voiceCountdown, () => {
-			const microphone = this.#microphone;
-			if (!microphone) return;
-			this.#microphone = undefined;
-			try {
-				this.#recorder = new VoiceRecorder(microphone);
-			} catch {
-				closeCamera(microphone);
-				this.#unlisten();
-				this.#voicing = false;
-				this.play();
-				this.voiceProblem = 'unsupported';
-				return;
-			}
-			// The recorder starts with the first picture (`attach`), and the film's end ends it.
-			this.#player?.play(ids, speeds[this.speed], holds, true);
-		});
+		// The recorder starts with the first picture (`attach`), and the film's end ends it.
+		this.#count(voiceCountdown, () => this.#player?.play(ids, speeds[this.speed], holds, true));
 	}
 
 	/** Ends a recording before the film does, and keeps what was said so far. */
@@ -903,44 +829,36 @@ export class Studio {
 		const layer = this.taking;
 		this.taking = undefined;
 		this.#takes++;
-		this.#voicing = false;
-		closeCamera(this.#microphone);
-		this.#microphone = undefined;
 		const recorder = this.#recorder;
 		this.#recorder = undefined;
 		this.recording = false;
-		if (!recorder) return this.#unlisten();
+		if (!recorder) return this.#listen();
 		const voice = await recorder.stop();
-		this.#unlisten();
-		const film = this.film;
-		if (!keep || !voice?.size || !film || !layer) return;
+		this.#listen();
+		if (!keep || !voice?.size || !layer) return;
 		this.sounds = { ...this.sounds, [layer]: voice };
-		this.event = { type: 'voiced', count: this.frames.length, layer };
-		this.#write(() => setSound(film.id, layer, voice));
+		this.event = { type: 'voiced', layer };
+		this.#change((film) => setSound(film, layer, voice));
 		if (this.mode === 'play') this.play();
 	}
 
 	/** Takes one of the film's sounds away. */
 	removeSound(layer: Layer = 'voice') {
-		const film = this.film;
-		if (!film || !this.sounds[layer] || this.#recorder) return;
-		const { [layer]: _, ...others } = this.sounds;
-		this.sounds = others;
-		this.#spoken.delete(layer);
+		if (!this.sounds[layer] || this.#recorder) return;
+		this.sounds = { ...this.sounds, [layer]: undefined };
 		hush(layer);
-		this.event = { type: 'unvoiced', count: this.frames.length, layer };
+		this.event = { type: 'unvoiced', layer };
 		pop();
 		tap();
-		this.#write(() => setSound(film.id, layer, undefined));
+		this.#change((film) => setSound(film, layer, undefined));
 	}
 
 	setSpeed(speed: Speed) {
+		const fps = speeds[speed];
 		this.speed = speed;
-		if (this.#player) this.#player.fps = speeds[speed];
-		const film = this.film;
-		if (!film) return;
-		film.fps = speeds[speed];
-		this.#write(() => setFps(film.id, speeds[speed]));
+		if (this.#player) this.#player.fps = fps;
+		if (this.film) this.film.fps = fps;
+		this.#change((film) => setFps(film, fps));
 	}
 
 	/** The film as the device keeps it, once everything taken so far has been saved: for making its video. */
@@ -961,14 +879,10 @@ export class Studio {
 	/** Closes the studio. Pictures still being encoded or saved finish first. */
 	close() {
 		this.#closed = true;
-		this.#watch();
+		void this.setTrigger('off');
 		this.#stopPlaying();
 		this.stopCamera();
-		const thumbs = this.frames.map((frame) => frame.thumb);
-		void this.#writes.finally(() => {
-			this.#shutter.close();
-			for (const thumb of thumbs) if (thumb) URL.revokeObjectURL(thumb);
-		});
+		void this.#writes.finally(() => this.#shutter.close());
 	}
 
 	/** Runs a change to the device's films after the ones before it. */
@@ -976,29 +890,21 @@ export class Studio {
 		this.#writes = this.#writes.then(change).catch((error) => console.error(error));
 	}
 
-	/** Draws the film's last picture as the ghost over the camera, as after deleting the one after it. */
-	async #drawGhost() {
-		const ghost = this.#ghost;
-		const last = this.frames.at(-1);
-		if (!ghost || !last) return;
-		const picture = await decode(getImage, last.id);
-		// A picture taken meanwhile is the ghost already.
-		if (picture && this.frames.at(-1)?.id === last.id) draw(ghost, picture);
-		picture?.close();
+	/** Runs a change to this film on the device, if it has been started, by its ID. */
+	#change(change: (film: string) => Promise<unknown>) {
+		const id = this.film?.id;
+		if (id) this.#write(() => change(id));
 	}
-}
 
-/** Lets a stream's microphone go and keeps its camera. */
-function dropMicrophone(stream: MediaStream) {
-	for (const track of stream.getAudioTracks()) {
-		track.stop();
-		stream.removeTrack(track);
+	/**
+	 * Draws the film's last picture as the ghost over the camera, as after deleting the one after it, once it can
+	 * be read back.
+	 */
+	#drawGhost() {
+		this.#write(async () => {
+			const last = this.frames.at(-1)?.id;
+			// A picture taken meanwhile is the ghost already.
+			if (last) await show(this.#ghost, last, () => this.frames.at(-1)?.id === last);
+		});
 	}
-}
-
-/** Draws a picture on a canvas of its own size. */
-function draw(canvas: HTMLCanvasElement, picture: ImageBitmap) {
-	if (canvas.width !== picture.width) canvas.width = picture.width;
-	if (canvas.height !== picture.height) canvas.height = picture.height;
-	canvas.getContext('2d')!.drawImage(picture, 0, 0);
 }

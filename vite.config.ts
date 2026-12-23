@@ -9,20 +9,19 @@ const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { versio
 
 // Shown in the footer so a page can be traced to what it was built from. "-dirty" marks uncommitted changes,
 // including new files Git doesn't ignore, which the commit alone doesn't describe. Builds without Git metadata,
-// such as from a source ZIP, are "unknown".
+// such as from a source ZIP, are "unknown". A release is named by its version alone, so its commit is left empty.
 function commit() {
 	const git = (command: string) =>
 		execSync(`git ${command}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 	try {
 		const sha = git('rev-parse --short HEAD');
-		if (git('status --porcelain')) return { built: `${sha}-dirty`, release: false };
+		if (git('status --porcelain')) return `${sha}-dirty`;
 		// A release is the clean commit its version's tag points at (docs/development.md#releasing).
-		return { built: sha, release: git('tag --points-at HEAD').split('\n').includes(`v${version}`) };
+		return git('tag --points-at HEAD').split('\n').includes(`v${version}`) ? '' : sha;
 	} catch {
-		return { built: 'unknown', release: false };
+		return 'unknown';
 	}
 }
-const { built, release } = commit();
 // One stamp for the whole build. Vite evaluates this file more than once per build, for the client and for
 // the server that prerenders, and both must name the build the same, so the environment keeps the first. It's
 // a time in base 36, so the service worker can tell the newer of two builds by their names (src/service-worker).
@@ -88,7 +87,7 @@ export default defineConfig({
 	// The footer shows the version alone for a release, and the commit next to it for any other build.
 	define: {
 		__VERSION__: JSON.stringify(version),
-		__COMMIT__: JSON.stringify(release ? '' : built)
+		__COMMIT__: JSON.stringify(commit())
 	},
 	build: {
 		// Emit every asset as a hashed file instead of a data: URI, so the CSP can stay 'self'-only.

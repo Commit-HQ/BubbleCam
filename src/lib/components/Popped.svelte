@@ -1,14 +1,10 @@
 <script lang="ts">
 	import poppedBubble from '#lib/assets/bubble-popped.svg';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { appPath } from '#lib/paths.ts';
 
-	// An address no page has, or an error no page handles: a popped bubble and a way back.
-	let {
-		locale,
-		missing,
-		back,
-		label
-	}: { locale: Locale; missing: boolean; back: string; label: string } = $props();
+	// An address no page has, or an error no page handles: a popped bubble and a way back to the cartoons.
+	let { locale, missing }: { locale: Locale; missing: boolean } = $props();
 	const t = $derived(messages[locale].error);
 </script>
 
@@ -18,6 +14,6 @@
 	<p class="mt-3 max-w-md text-lg text-muted">{missing ? t.missingCopy : t.copy}</p>
 	<a
 		class="mt-8 inline-flex min-h-12 items-center rounded-full bg-ink px-6 font-display text-lg font-semibold text-white shadow-lg shadow-ink/20"
-		href={back}>{label}</a
+		href={appPath(locale)}>{t.app}</a
 	>
 </section>

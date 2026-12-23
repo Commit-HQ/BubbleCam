@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
+	import type { Attachment } from 'svelte/attachments';
 	import { scale } from 'svelte/transition';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
@@ -46,6 +47,15 @@
 		onmoved?: () => void;
 	} = $props();
 
+	/** Shows a file in an image, which holds on to the file's address for as long as it's in the strip. */
+	function thumbnail(file: Blob): Attachment<HTMLImageElement> {
+		return (image) => {
+			const address = URL.createObjectURL(file);
+			image.src = address;
+			return () => URL.revokeObjectURL(address);
+		};
+	}
+
 	let list = $state<HTMLOListElement>();
 	const width = $derived(shape ? Math.round((64 * shape.width) / shape.height) : 112);
 
@@ -67,6 +77,12 @@
 	/** How near an end of the strip the pointer scrolls it, in pixels, and how fast at most, in pixels a frame. */
 	const edge = 48;
 	const pace = 12;
+
+	/** Glides a picture to its new place, where it can be seen: most of a long film's strip is out of sight. */
+	function glide(picture: Element, { from, to }: { from: DOMRect; to: DOMRect }) {
+		if (Math.max(from.right, to.right) < 0 || Math.min(from.left, to.left) > innerWidth) return {};
+		return flip(picture, { from, to }, { duration: 200 });
+	}
 
 	/** The picture being dragged. */
 	let dragging = $state<string>();
@@ -186,7 +202,7 @@
 		{#each frames as frame, index (frame.id)}
 			<li
 				class="shrink-0 {dragging === frame.id ? 'z-10' : ''}"
-				animate:flip={{ duration: 200 }}
+				animate:glide
 				out:scale={{ duration: 180, start: 0.4 }}
 			>
 				<button
@@ -205,7 +221,7 @@
 				>
 					{#if frame.thumb}
 						<img
-							src={frame.thumb}
+							{@attach thumbnail(frame.thumb)}
 							alt=""
 							class="size-full object-cover"
 							draggable="false"

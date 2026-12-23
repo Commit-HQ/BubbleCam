@@ -29,16 +29,18 @@ export function pathLocale(pathname: string): Locale {
 	return first !== defaultLocale && isLocale(first) ? first : defaultLocale;
 }
 
+/** A path without its language's prefix. */
+const unprefixed = (pathname: string) => pathname.slice(prefix(pathLocale(pathname)).length) || '/';
+
 /** Whether a path is one of the app's pages, the cartoons' page and the studio, rather than the privacy page or
  * a page no one has. */
 export function isAppPath(pathname: string) {
-	const page = pathname.slice(prefix(pathLocale(pathname)).length) || '/';
+	const page = unprefixed(pathname);
 	return page === '/' || page === '/film';
 }
 
 /** The current page in another language, without the query or fragment. */
 export function localizedPath(pathname: string, locale: Locale) {
-	const [, first = '', rest = ''] = /^\/([^/]*)(.*)$/.exec(pathname) ?? [];
-	const path = first !== defaultLocale && isLocale(first) ? rest : pathname;
-	return `${prefix(locale)}${path === '/' ? '' : path}` || '/';
+	const page = unprefixed(pathname);
+	return page === '/' ? appPath(locale) : `${prefix(locale)}${page}`;
 }

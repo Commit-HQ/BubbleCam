@@ -86,7 +86,7 @@ src/
     paths.ts            Site paths
     project.ts          Project links and absolute URLs
   routes/
-    (site)/             Landing, privacy, and 404 pages: static HTML without JavaScript
+    (site)/             The privacy and 404 pages: static HTML without JavaScript
     (app)/              The cartoons' page, the studio, and the manifests
   service-worker/       The site kept on the device, offline
   env.ts                Build-time settings, checked

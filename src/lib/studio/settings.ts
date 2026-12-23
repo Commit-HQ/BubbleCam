@@ -59,6 +59,10 @@ export const holdRange = { min: 0, max: 5, step: 0.5 };
 /** How loud one of a cartoon's sounds can play: from silent to as loud as it was recorded. */
 export const volumeRange = { min: 0, max: 1, step: 0.05 };
 
+/** A value kept within one of these ranges. */
+export const within = (range: { min: number; max: number }, value: number) =>
+	Math.min(range.max, Math.max(range.min, value));
+
 /** The self-timer's countdowns, in seconds: none, or long enough to take a hand away, or to get in the picture. */
 export const timerChoices = [0, 3, 5, 10];
 
@@ -94,8 +98,8 @@ export const pictureQuality: Record<Quality, { long: number; jpeg: number }> = {
 const key = 'bubblecam:settings';
 
 const shapes: Shape[] = ['auto', 'landscape', 'portrait'];
-const qualities: Quality[] = ['small', 'normal', 'high'];
-const keennesses: Keenness[] = ['low', 'normal', 'high'];
+export const qualities: Quality[] = ['small', 'normal', 'high'];
+export const keennesses: Keenness[] = ['low', 'normal', 'high'];
 
 /** The settings in what the device kept, with the default for anything missing or not understood. */
 export function readSettings(kept: string | null): Settings {
@@ -110,21 +114,19 @@ export function readSettings(kept: string | null): Settings {
 		options.includes(value as T) ? (value as T) : otherwise;
 	const flag = (value: unknown, otherwise: boolean) =>
 		typeof value === 'boolean' ? value : otherwise;
-	const within = (range: { min: number; max: number }, value: unknown, otherwise: number) =>
-		typeof value === 'number' && Number.isFinite(value)
-			? Math.min(range.max, Math.max(range.min, value))
-			: otherwise;
+	const amount = (range: { min: number; max: number }, value: unknown, otherwise: number) =>
+		typeof value === 'number' && Number.isFinite(value) ? within(range, value) : otherwise;
 	return {
 		shape: one(shapes, found.shape, defaults.shape),
 		lock: flag(found.lock, defaults.lock),
-		rest: within(restRange, found.rest, defaults.rest),
+		rest: amount(restRange, found.rest, defaults.rest),
 		sounds: flag(found.sounds, defaults.sounds),
 		guard: flag(found.guard, defaults.guard),
 		guardVideo: flag(found.guardVideo, defaults.guardVideo),
 		pictures: one(qualities, found.pictures, defaults.pictures),
 		video: one(qualities, found.video, defaults.video),
 		advanced: flag(found.advanced, defaults.advanced),
-		ghost: within(ghostRange, found.ghost, defaults.ghost),
+		ghost: amount(ghostRange, found.ghost, defaults.ghost),
 		grid: flag(found.grid, defaults.grid),
 		timer: one(timerChoices, found.timer, defaults.timer),
 		loops: one(loopChoices, found.loops, defaults.loops),

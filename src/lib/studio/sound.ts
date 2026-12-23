@@ -20,8 +20,8 @@ const session = () => (navigator as Navigator & { audioSession?: { type: string 
 /** Whether the microphone is to be heard (`listen`), which the first sound mustn't undo. */
 let listening = false;
 
-/** The audio context, made on the first tap, as browsers require. */
-function audio() {
+/** The page's sound output, made on the first tap, as browsers require. */
+export function soundContext() {
 	if (!context) {
 		const safari = session();
 		if (safari) safari.type = listening ? 'play-and-record' : 'ambient';
@@ -32,15 +32,10 @@ function audio() {
 	return context;
 }
 
-/** The page's sound output, for a film's voice played into a video that's recorded as the film plays. */
-export function soundContext() {
-	return audio();
-}
-
 /** Gets the sound ready during a tap, so a voice can play a moment later, when it has been read. */
 export function wake() {
 	try {
-		audio();
+		soundContext();
 	} catch {
 		// Silence is fine.
 	}
@@ -63,7 +58,7 @@ export function listen(on: boolean) {
 /** A film's voice, decoded for playing. */
 export async function decodeVoice(voice: Blob): Promise<AudioBuffer | undefined> {
 	try {
-		return await audio().decodeAudioData(await voice.arrayBuffer());
+		return await soundContext().decodeAudioData(await voice.arrayBuffer());
 	} catch {
 		return undefined;
 	}
@@ -74,12 +69,16 @@ const speaking = new Map<string, { source: AudioBufferSourceNode; gain: GainNode
 
 /**
  * Plays a film's sounds together from their start, in place of any that are playing, each as loud as its
- * `volume`, from 0 to 1. Turning the sounds off leaves them on.
+ * `volume`, from 0 to 1: on the page, or into `recording`, for a video that's recorded as the film plays.
+ * Turning the sounds off leaves them on.
  */
-export function speak(sounds: { name: string; sound: AudioBuffer; volume: number }[]) {
+export function speak(
+	sounds: { name: string; sound: AudioBuffer; volume: number }[],
+	recording?: AudioNode
+) {
 	hush();
 	try {
-		const output = audio();
+		const output = soundContext();
 		// The same instant for all of them, so they stay in step with each other.
 		const start = output.currentTime;
 		for (const { name, sound, volume } of sounds) {
@@ -87,7 +86,7 @@ export function speak(sounds: { name: string; sound: AudioBuffer; volume: number
 			source.buffer = sound;
 			const gain = output.createGain();
 			gain.gain.value = volume;
-			source.connect(gain).connect(output.destination);
+			source.connect(gain).connect(recording ?? output.destination);
 			source.start(start);
 			speaking.set(name, { source, gain });
 		}
@@ -150,7 +149,7 @@ function burst(audio: AudioContext, at: number, pitch: number, length: number, v
 export function click() {
 	if (quiet) return;
 	try {
-		const sound = audio();
+		const sound = soundContext();
 		burst(sound, 0, 2600, 0.035, 0.55);
 		burst(sound, 0.055, 4200, 0.045, 0.4);
 	} catch {
@@ -158,48 +157,35 @@ export function click() {
 	}
 }
 
-/** A bubble's pop: a quick fall in pitch. */
-export function pop() {
+/**
+ * A tone of `pitch` hertz, or one that slides from there `to` another pitch: as loud as `volume` after `rise`
+ * seconds, and gone after `length`.
+ */
+function tone(pitch: number, rise: number, length: number, volume: number, to = pitch) {
 	if (quiet) return;
 	try {
-		const sound = audio();
+		const sound = soundContext();
 		const start = sound.currentTime;
-		const tone = sound.createOscillator();
-		tone.type = 'sine';
-		tone.frequency.setValueAtTime(900, start);
-		tone.frequency.exponentialRampToValueAtTime(160, start + 0.09);
+		const source = sound.createOscillator();
+		source.frequency.setValueAtTime(pitch, start);
+		source.frequency.exponentialRampToValueAtTime(to, start + 0.09);
 		const gain = sound.createGain();
 		gain.gain.setValueAtTime(0.0001, start);
-		gain.gain.exponentialRampToValueAtTime(0.35, start + 0.008);
-		gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
-		tone.connect(gain).connect(sound.destination);
-		tone.start(start);
-		tone.stop(start + 0.14);
+		gain.gain.exponentialRampToValueAtTime(volume, start + rise);
+		gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+		source.connect(gain).connect(sound.destination);
+		source.start(start);
+		source.stop(start + length + 0.02);
 	} catch {
 		// Silence is fine.
 	}
 }
 
+/** A bubble's pop: a quick fall in pitch. */
+export const pop = () => tone(900, 0.008, 0.12, 0.35, 160);
+
 /** A soft tick for each second the self-timer counts down. */
-export function tick() {
-	if (quiet) return;
-	try {
-		const sound = audio();
-		const start = sound.currentTime;
-		const tone = sound.createOscillator();
-		tone.type = 'sine';
-		tone.frequency.setValueAtTime(1100, start);
-		const gain = sound.createGain();
-		gain.gain.setValueAtTime(0.0001, start);
-		gain.gain.exponentialRampToValueAtTime(0.2, start + 0.005);
-		gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.07);
-		tone.connect(gain).connect(sound.destination);
-		tone.start(start);
-		tone.stop(start + 0.09);
-	} catch {
-		// Silence is fine.
-	}
-}
+export const tick = () => tone(1100, 0.005, 0.07, 0.2);
 
 /** A tiny buzz on phones that can, felt more than heard. */
 export function tap() {

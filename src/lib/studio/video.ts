@@ -3,12 +3,12 @@
 // the film as it plays on a canvas instead, with MediaRecorder, which takes as long as the film. A film's
 // sounds go in as one, mixed as loud as each was set. Browser-only.
 
-import { getImage, soundsOf, type Film } from './films.ts';
+import { soundsOf, type Film } from './films.ts';
 import { decode } from './decode.ts';
 import type { Quality } from './settings.ts';
-import { soundContext } from './sound.ts';
+import { decodeVoice, hush, soundContext, speak } from './sound.ts';
 import { timeline, type Turn } from './timeline.ts';
-import { mixSamples, voiceRate, voiceSamples } from './voice.ts';
+import { firstRecorded, mixSamples, voiceRate, voiceSamples } from './voice.ts';
 import type { VideoJob, VideoReply } from './video.worker.ts';
 
 export type Video = { blob: Blob; extension: 'mp4' | 'webm' };
@@ -32,7 +32,8 @@ const recordedBits: Record<Quality, number> = {
 	high: 10_000_000
 };
 
-export class VideoUnsupported extends Error {}
+/** The kinds of video a browser's recorder may write, MP4 before WebM. */
+const recordedTypes = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 
 export async function makeVideo(film: Film, making: Making): Promise<Video> {
 	const turns = timeline(film, making.loops);
@@ -93,22 +94,16 @@ async function encode(film: Film, turns: Turn[], { progress, signal, quality, lo
 	});
 }
 
-/** The first kind of video this browser's MediaRecorder writes, MP4 if it can. */
-function recordedType() {
-	if (typeof MediaRecorder !== 'function') return undefined;
-	return ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(
-		(type) => MediaRecorder.isTypeSupported(type)
-	);
-}
-
 /** Plays the film on the page's canvas once, recording it, in real time. */
 async function record(
 	film: Film,
 	turns: Turn[],
 	{ progress, canvas, signal, quality, loops }: Making
 ): Promise<Video> {
-	const type = recordedType();
-	if (!type || typeof canvas.captureStream !== 'function') throw new VideoUnsupported();
+	const type = firstRecorded(recordedTypes);
+	if (!type || typeof canvas.captureStream !== 'function') {
+		throw new Error('This browser makes no video');
+	}
 	canvas.width = film.width;
 	canvas.height = film.height;
 	const context = canvas.getContext('2d')!;
@@ -117,28 +112,21 @@ async function record(
 		context.drawImage(picture, 0, 0, film.width, film.height);
 		picture.close();
 	};
-	let next = decode(getImage, turns[0].id);
+	let next = decode(turns[0].id);
 	draw(await next);
 	const stream = canvas.captureStream(film.fps);
 	// The film's sounds play into the recording, from their start in each round of the film.
-	const kept = soundsOf(film).filter(({ volume }) => volume > 0);
-	const sound = kept.length ? soundContext() : undefined;
-	const voices = (
+	const sounds = (
 		await Promise.all(
-			kept.map(async (one) => ({
-				volume: one.volume,
-				buffer: await sound?.decodeAudioData(await one.sound.arrayBuffer()).catch(() => undefined)
-			}))
+			soundsOf(film).map(async ({ layer, sound, volume }) => {
+				const decoded = volume > 0 && (await decodeVoice(sound));
+				return decoded ? [{ name: layer, sound: decoded, volume }] : [];
+			})
 		)
-	).flatMap(({ buffer, volume }) => (buffer ? [{ buffer, volume }] : []));
-	const heard = voices.length ? sound?.createMediaStreamDestination() : undefined;
+	).flat();
+	const heard = sounds.length ? soundContext().createMediaStreamDestination() : undefined;
 	if (heard) stream.addTrack(heard.stream.getAudioTracks()[0]);
 	const round = turns.length / loops;
-	let speaking: AudioBufferSourceNode[] = [];
-	const hush = () => {
-		for (const source of speaking) source.stop();
-		speaking = [];
-	};
 	const recorder = new MediaRecorder(stream, {
 		mimeType: type,
 		videoBitsPerSecond: recordedBits[quality]
@@ -153,20 +141,8 @@ async function record(
 		let shown = 0;
 		for (let index = 0; index < turns.length; index++) {
 			if (index > 0) draw(await next);
-			if (index + 1 < turns.length) next = decode(getImage, turns[index + 1].id);
-			if (sound && heard && index % round === 0) {
-				hush();
-				const start = sound.currentTime;
-				speaking = voices.map(({ buffer, volume }) => {
-					const source = sound.createBufferSource();
-					source.buffer = buffer;
-					const gain = sound.createGain();
-					gain.gain.value = volume;
-					source.connect(gain).connect(heard);
-					source.start(start);
-					return source;
-				});
-			}
+			if (index + 1 < turns.length) next = decode(turns[index + 1].id);
+			if (heard && index % round === 0) speak(sounds, heard);
 			progress(index + 1);
 			shown += turns[index].turns;
 			// Wait for the picture's turns to end, measured from the start so delays don't add up.

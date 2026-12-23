@@ -3,6 +3,7 @@
 // worker does that (encode.worker.ts) while the next picture is being lined up. Browsers without canvases in
 // workers, such as Safari before 16.4, encode on the page instead. Browser-only.
 
+import { draw } from './decode.ts';
 import { thumbSize, type Rect, type Size } from './geometry.ts';
 
 /** A picture's files: the picture itself and its thumbnail, both JPEG. */
@@ -80,10 +81,7 @@ export class Shutter {
 			size.height
 		);
 		context.setTransform(1, 0, 0, 1, 0, 0);
-		// Resizing a canvas clears it, so it's done only for a new film's size; a picture covers it whole.
-		if (ghost.width !== size.width) ghost.width = size.width;
-		if (ghost.height !== size.height) ghost.height = size.height;
-		ghost.getContext('2d')!.drawImage(canvas, 0, 0);
+		draw(ghost, canvas);
 		const thumb = thumbSize(size);
 		if (canvas instanceof HTMLCanvasElement) return this.#encodeHere(canvas, thumb, quality);
 		return this.#encodeInWorker(canvas.transferToImageBitmap(), thumb, quality);

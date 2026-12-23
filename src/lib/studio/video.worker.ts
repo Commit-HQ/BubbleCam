@@ -19,7 +19,6 @@ import {
 	QUALITY_VERY_HIGH,
 	WebMOutputFormat
 } from 'mediabunny';
-import { getImage } from './films.ts';
 import { decode } from './decode.ts';
 import type { Quality } from './settings.ts';
 import type { Turn } from './timeline.ts';
@@ -111,13 +110,15 @@ self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
 			await sound.add(sample);
 			sample.close();
 		};
-		// The next picture decodes while this one encodes. A picture that's held is encoded again for each of
-		// its turns, which costs next to nothing, since nothing in it changes.
-		let next = decode(getImage, turns[0].id);
+		// The next two pictures decode while this one encodes, since a picture takes longer to decode than to
+		// encode. A picture that's held is encoded again for each of its turns, which costs next to nothing,
+		// since nothing in it changes.
+		const ahead = 2;
+		const coming = turns.slice(0, ahead).map(({ id }) => decode(id));
 		let frame = 0;
 		for (let index = 0; index < turns.length; index++) {
-			const picture = await next;
-			if (index + 1 < turns.length) next = decode(getImage, turns[index + 1].id);
+			const picture = await coming.shift();
+			if (index + ahead < turns.length) coming.push(decode(turns[index + ahead].id));
 			if (picture) {
 				context.drawImage(picture, 0, 0, width, height);
 				picture.close();

@@ -69,6 +69,8 @@
 			? fit({ width: spaceWidth, height: spaceHeight }, studio.shape)
 			: undefined
 	);
+	/** Whether the camera is what the picture shows. */
+	const live = $derived(studio.mode === 'live' && studio.camera === 'on');
 	const problem = $derived(
 		studio.camera === 'on' || studio.camera === 'off' || studio.camera === 'starting'
 			? undefined
@@ -80,14 +82,13 @@
 		timerChoices[(timerChoices.indexOf(studio.timer) + 1) % timerChoices.length]
 	);
 
-	const voiceButton =
-		'grid size-14 place-items-center rounded-full text-white transition hover:bg-white/15 active:scale-90 motion-reduce:active:scale-100';
-	const toolButton =
-		'grid h-12 min-w-12 place-items-center rounded-full px-2 text-white transition hover:bg-white/15 active:scale-90 aria-pressed:bg-sky aria-pressed:text-night motion-reduce:active:scale-100';
-	const layerButton =
-		'relative grid size-12 place-items-center rounded-full transition hover:bg-white/15 active:scale-90 motion-reduce:active:scale-100';
-	const moveButton =
-		'grid size-12 place-items-center rounded-full text-white transition hover:bg-white/15 active:scale-90 aria-disabled:opacity-30 motion-reduce:active:scale-100';
+	const button =
+		'grid place-items-center rounded-full transition hover:bg-white/15 active:scale-90 motion-reduce:active:scale-100';
+	const voiceButton = `${button} size-14 text-white`;
+	const toolButton = `${button} h-12 min-w-12 px-2 text-white aria-pressed:bg-sky aria-pressed:text-night`;
+	const layerButton = `${button} relative size-12`;
+	const moveButton = `${button} size-12 text-white aria-disabled:opacity-30`;
+	const slider = 'h-12 min-w-0 grow cursor-pointer accent-sun';
 
 	/** Whether this browser can record a voice. */
 	let records = $state(false);
@@ -140,7 +141,7 @@
 			aria-hidden="true"
 		></canvas>
 
-		{#if studio.grid && studio.mode === 'live' && studio.camera === 'on'}
+		{#if studio.grid && live}
 			<!-- Thirds, to keep a toy in its place from one picture to the next. -->
 			<svg
 				class="pointer-events-none absolute inset-0 size-full text-white/60"
@@ -188,9 +189,9 @@
 					<Icon name="camera" class="size-5 motion-safe:animate-pulse" />{t.starting}
 				</p>
 			</div>
-		{:else if studio.mode === 'live' && studio.camera === 'on' && studio.trigger !== 'off' && !studio.counting}
+		{:else if live && studio.trigger !== 'off' && !studio.counting}
 			<p
-				class="absolute inset-x-3 bottom-3 mx-auto flex w-fit max-w-[90%] items-center gap-3 rounded-full bg-night/70 py-2 pr-5 pl-4 font-display font-semibold text-white ring-1 ring-white/15 backdrop-blur-md sm:bottom-4 sm:text-lg"
+				class="absolute inset-x-3 bottom-3 mx-auto flex w-fit max-w-[90%] items-center gap-3 rounded-full smoked py-2 pr-5 pl-4 font-display font-semibold text-white sm:bottom-4 sm:text-lg"
 			>
 				{#if studio.trigger === 'still'}
 					<Icon name="eye" class="size-6 shrink-0 text-sun" />
@@ -210,32 +211,32 @@
 					</span>
 				{/if}
 			</p>
-		{:else if studio.mode === 'live' && studio.camera === 'on' && studio.triggerProblem}
+		{:else if live && studio.triggerProblem}
 			<p
 				class="absolute inset-x-3 bottom-3 mx-auto w-fit max-w-[90%] rounded-3xl bg-night/80 px-4 py-2 text-center font-medium ring-1 ring-white/15 backdrop-blur-md"
 				role="status"
 			>
 				{t.voiceProblems[studio.triggerProblem]}
 			</p>
-		{:else if studio.mode === 'live' && studio.camera === 'on' && studio.frames.length < 2 && !studio.counting && !tools}
+		{:else if live && studio.frames.length < 2 && !studio.counting && !tools}
 			<!-- What to do, for the first two pictures. The tools, while they're open, need the room. -->
 			<p
-				class="hint absolute inset-x-3 bottom-3 mx-auto w-fit max-w-[90%] rounded-3xl bg-night/70 px-4 py-2 text-center font-display font-medium text-white ring-1 ring-white/15 backdrop-blur-md sm:bottom-4 sm:rounded-full sm:px-5 sm:py-3 sm:text-lg"
+				class="hint absolute inset-x-3 bottom-3 mx-auto w-fit max-w-[90%] rounded-3xl smoked px-4 py-2 text-center font-display font-medium text-white sm:bottom-4 sm:rounded-full sm:px-5 sm:py-3 sm:text-lg"
 			>
 				{studio.frames.length ? t.hintNext : t.hint}
 			</p>
 		{/if}
 
-		{#if tools && studio.mode === 'live' && studio.camera === 'on' && !studio.counting}
+		{#if tools && live && !studio.counting}
 			<div
-				class="absolute inset-x-3 top-3 mx-auto grid max-w-sm grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-3xl bg-night/70 py-1 pr-2 pl-4 ring-1 ring-white/15 backdrop-blur-md"
+				class="absolute inset-x-3 top-3 mx-auto grid max-w-sm grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-3xl smoked py-1 pr-2 pl-4"
 			>
 				<label class="flex items-center gap-3">
 					<Icon name="zoomIn" class="size-6 shrink-0" />
 					<span class="sr-only">{t.zoom}</span>
 					<input
 						type="range"
-						class="h-12 min-w-0 grow cursor-pointer accent-sun"
+						class={slider}
 						min={zoomRange.min}
 						max={zoomRange.max}
 						step={zoomRange.step}
@@ -257,7 +258,7 @@
 					<span class="sr-only">{t.ghostStrength}</span>
 					<input
 						type="range"
-						class="h-12 min-w-0 grow cursor-pointer accent-sun"
+						class={slider}
 						min={ghostRange.min}
 						max={ghostRange.max}
 						step={ghostRange.step}
@@ -306,9 +307,7 @@
 				{#if studio.advanced && studio.frames.length > 1}
 					<!-- Dragging in the strip, for one press or a keyboard. At either end of the film an arrow stays
 					in reach, dimmed, so the focus isn't lost with it. -->
-					<div
-						class="flex items-center rounded-full bg-night/70 ring-1 ring-white/15 backdrop-blur-md"
-					>
+					<div class="flex items-center rounded-full smoked">
 						<button
 							type="button"
 							class={moveButton}
@@ -334,13 +333,13 @@
 			{#if studio.advanced}
 				<!-- A picture that's held stays on screen for these seconds beyond its turn: a title, or a pause. -->
 				<label
-					class="absolute inset-x-3 bottom-3 mx-auto flex max-w-sm items-center gap-3 rounded-full bg-night/70 px-4 ring-1 ring-white/15 backdrop-blur-md"
+					class="absolute inset-x-3 bottom-3 mx-auto flex max-w-sm items-center gap-3 rounded-full smoked px-4"
 				>
 					<Icon name="snowflake" class="size-6 shrink-0" />
 					<span class="sr-only">{t.hold}</span>
 					<input
 						type="range"
-						class="h-12 min-w-0 grow cursor-pointer accent-sun"
+						class={slider}
 						min={holdRange.min}
 						max={holdRange.max}
 						step={holdRange.step}
@@ -369,12 +368,12 @@
 					{t.voiceProblems[studio.voiceProblem]}
 				</p>
 			{/if}
-			{#if mixer && records && !studio.taking && !studio.counting}
+			{#if mixer && records && !studio.taking}
 				<!-- How loud the film's three sounds play together, and a bin for each. The button with the red dot
 				records, as the ones beside the speeds do; a sound that has been recorded shows in yellow, and only
 				then has a loudness to set and a bin. -->
 				<div
-					class="absolute inset-x-3 top-3 mx-auto grid max-w-sm rounded-3xl bg-night/70 px-2 py-1 ring-1 ring-white/15 backdrop-blur-md"
+					class="absolute inset-x-3 top-3 mx-auto grid max-w-sm rounded-3xl smoked px-2 py-1"
 					role="group"
 					aria-label={t.mixer}
 				>
@@ -394,7 +393,7 @@
 								<span class="sr-only">{t.sounds.volume[layer]}</span>
 								<input
 									type="range"
-									class="h-12 min-w-0 grow cursor-pointer accent-sun"
+									class={slider}
 									min={volumeRange.min}
 									max={volumeRange.max}
 									step={volumeRange.step}
@@ -427,9 +426,7 @@
 						/>
 					{/if}
 					{#if records}
-						<div
-							class="flex gap-1 rounded-full bg-night/70 p-1.5 ring-1 ring-white/15 backdrop-blur-md"
-						>
+						<div class="flex gap-1 rounded-full smoked p-1.5">
 							{#if studio.taking}
 								<!-- The sound being recorded: the button shows which, and ends the recording. -->
 								<button
@@ -471,7 +468,7 @@
 								>
 									<Icon name="mic" class="size-7" />
 								</button>
-								{#if studio.sounds.voice && !studio.counting}
+								{#if studio.sounds.voice}
 									<button
 										type="button"
 										class={voiceButton}

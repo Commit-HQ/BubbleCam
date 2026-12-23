@@ -5,7 +5,14 @@
 	import { locales, messages, type Locale } from '#lib/i18n/index.ts';
 	import { localizedPath } from '#lib/paths.ts';
 	import { isAppleTouch, locksRotation } from '#lib/studio/rotation.ts';
-	import { loadSettings, restRange, saveSettings, type Settings } from '#lib/studio/settings.ts';
+	import {
+		keennesses,
+		loadSettings,
+		qualities,
+		restRange,
+		saveSettings,
+		type Settings
+	} from '#lib/studio/settings.ts';
 	import Choice from './Choice.svelte';
 	import Gate from './Gate.svelte';
 	import Slider from './Slider.svelte';
@@ -23,11 +30,8 @@
 	let open = $state(false);
 	const settings = $state(loadSettings());
 	/** Whether this browser can keep the screen from turning, or it's an iPhone or iPad, which can't be asked. */
-	let locks = $state(false);
-	let apple = $state(false);
-
-	const qualities = ['small', 'normal', 'high'] as const;
-	const keennesses = ['low', 'normal', 'high'] as const;
+	const locks = locksRotation();
+	const apple = isAppleTouch();
 
 	async function pass() {
 		open = true;
@@ -45,12 +49,28 @@
 		void goto(localizedPath(page.url.pathname, language), { replace: true, reset: false });
 	}
 
-	onMount(() => {
-		locks = locksRotation();
-		apple = isAppleTouch();
-		dialog.showModal();
-	});
+	onMount(() => dialog.showModal());
 </script>
+
+{#snippet toggle(key: 'advanced' | 'lock' | 'sounds' | 'guard' | 'guardVideo')}
+	<Switch
+		title={t.settings[key].title}
+		hint={t.settings[key].hint}
+		checked={settings[key]}
+		onchange={(on) => set(key, on)}
+	/>
+{/snippet}
+
+{#snippet quality(key: 'pictures' | 'video')}
+	<Choice
+		name={key}
+		legend={t.settings[key].title}
+		hint={t.settings[key].hint}
+		options={qualities.map((value) => ({ value, label: t.settings[key].options[value] }))}
+		value={settings[key]}
+		onchange={(value) => set(key, value)}
+	/>
+{/snippet}
 
 <dialog
 	bind:this={dialog}
@@ -95,12 +115,7 @@
 				value={settings.shape}
 				onchange={(shape) => set('shape', shape)}
 			/>
-			<Switch
-				title={t.settings.advanced.title}
-				hint={t.settings.advanced.hint}
-				checked={settings.advanced}
-				onchange={(advanced) => set('advanced', advanced)}
-			/>
+			{@render toggle('advanced')}
 			{#if settings.advanced}
 				<!-- For the shutter that a clap presses, which is one of the advanced tools. -->
 				<Choice
@@ -113,12 +128,7 @@
 				/>
 			{/if}
 			{#if locks}
-				<Switch
-					title={t.settings.lock.title}
-					hint={t.settings.lock.hint}
-					checked={settings.lock}
-					onchange={(lock) => set('lock', lock)}
-				/>
+				{@render toggle('lock')}
 			{:else if apple}
 				<div>
 					<h3 class="text-xl">{t.settings.lock.title}</h3>
@@ -134,40 +144,11 @@
 				value={settings.rest}
 				onchange={(rest) => set('rest', rest)}
 			/>
-			<Switch
-				title={t.settings.sounds.title}
-				hint={t.settings.sounds.hint}
-				checked={settings.sounds}
-				onchange={(sounds) => set('sounds', sounds)}
-			/>
-			<Switch
-				title={t.settings.guard.title}
-				hint={t.settings.guard.hint}
-				checked={settings.guard}
-				onchange={(guard) => set('guard', guard)}
-			/>
-			<Switch
-				title={t.settings.guardVideo.title}
-				hint={t.settings.guardVideo.hint}
-				checked={settings.guardVideo}
-				onchange={(guardVideo) => set('guardVideo', guardVideo)}
-			/>
-			<Choice
-				name="pictures"
-				legend={t.settings.pictures.title}
-				hint={t.settings.pictures.hint}
-				options={qualities.map((value) => ({ value, label: t.settings.pictures.options[value] }))}
-				value={settings.pictures}
-				onchange={(pictures) => set('pictures', pictures)}
-			/>
-			<Choice
-				name="video"
-				legend={t.settings.video.title}
-				hint={t.settings.video.hint}
-				options={qualities.map((value) => ({ value, label: t.settings.video.options[value] }))}
-				value={settings.video}
-				onchange={(video) => set('video', video)}
-			/>
+			{@render toggle('sounds')}
+			{@render toggle('guard')}
+			{@render toggle('guardVideo')}
+			{@render quality('pictures')}
+			{@render quality('video')}
 		</div>
 		<div class="flex justify-end">
 			<button type="button" class={inkButton} onclick={() => dialog.close()}

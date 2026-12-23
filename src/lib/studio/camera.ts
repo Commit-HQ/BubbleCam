@@ -1,17 +1,10 @@
-// The device's camera, for the studio. Browser-only.
-
-import { longSide } from './geometry.ts';
+// The device's camera, for the studio. A camera or a microphone that can't be opened fails with the browser's own
+// error, which `problemOf` puts in the studio's words. Browser-only.
 
 export type Facing = 'user' | 'environment';
 
 /** Why the camera can't be used: not allowed, not there, in use by another app, or not in this browser. */
 export type CameraProblem = 'denied' | 'missing' | 'busy' | 'unsupported';
-
-export class CameraError extends Error {
-	constructor(readonly problem: CameraProblem) {
-		super(`Camera ${problem}`);
-	}
-}
 
 /**
  * Opens the camera that faces the given way, or the only one there is. It asks for a picture `long` pixels
@@ -20,28 +13,21 @@ export class CameraError extends Error {
  *
  * When the browser is about to ask whether the camera is allowed, the microphone is asked for with it, so
  * recording a voice later doesn't stop to ask again. The microphone is let go at once: it's only on while a
- * voice is recorded (voice.ts) or a clap is listened for. Without a microphone, or where both are refused, the camera is asked for alone.
+ * voice is recorded (voice.ts) or a clap is listened for. Without a microphone, or where both are refused, the
+ * camera is asked for alone.
  */
-export async function openCamera(facing: Facing, long = longSide): Promise<MediaStream> {
-	if (!navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported');
+export async function openCamera(facing: Facing, long: number): Promise<MediaStream> {
 	const video = pictureOf(facing, long);
-	try {
-		if (await asksFirst()) {
-			try {
-				const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video });
-				for (const track of stream.getAudioTracks()) {
-					track.stop();
-					stream.removeTrack(track);
-				}
-				return stream;
-			} catch {
-				// The camera alone, below.
-			}
+	if (await asksFirst()) {
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+			dropMicrophone(stream);
+			return stream;
+		} catch {
+			// The camera alone, below.
 		}
-		return await navigator.mediaDevices.getUserMedia({ audio: false, video });
-	} catch (error) {
-		throw new CameraError(problemOf(error));
 	}
+	return navigator.mediaDevices.getUserMedia({ audio: false, video });
 }
 
 /**
@@ -54,15 +40,7 @@ export async function openCameraAndMicrophone(
 	long: number,
 	sound: MediaTrackConstraints
 ): Promise<MediaStream> {
-	if (!navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported');
-	try {
-		return await navigator.mediaDevices.getUserMedia({
-			audio: sound,
-			video: pictureOf(facing, long)
-		});
-	} catch (error) {
-		throw new CameraError(problemOf(error));
-	}
+	return navigator.mediaDevices.getUserMedia({ audio: sound, video: pictureOf(facing, long) });
 }
 
 /** The picture a camera is asked for. */
@@ -85,7 +63,10 @@ async function asksFirst() {
 	}
 }
 
-/** Why a camera or a microphone couldn't be opened, from the browser's error. */
+/**
+ * Why a camera or a microphone couldn't be opened, from the browser's error. A browser that has none to give
+ * fails with an error of another kind.
+ */
 export function problemOf(error: unknown): CameraProblem {
 	switch (error instanceof DOMException ? error.name : '') {
 		case 'NotAllowedError':
@@ -104,6 +85,14 @@ export function problemOf(error: unknown): CameraProblem {
 
 export function closeCamera(stream: MediaStream | undefined) {
 	for (const track of stream?.getTracks() ?? []) track.stop();
+}
+
+/** Lets a stream's microphone go and keeps its camera. */
+export function dropMicrophone(stream: MediaStream) {
+	for (const track of stream.getAudioTracks()) {
+		track.stop();
+		stream.removeTrack(track);
+	}
 }
 
 /** How many cameras the device has. Browsers list them only once the camera has been allowed. */

@@ -115,21 +115,14 @@
 	}
 }
 
+/* Dark glass in the studio, under the words and controls over the picture. */
+@utility smoked {
+	@apply bg-night/70 ring-1 ring-white/15 backdrop-blur-md;
+}
+
 /* Brand gradient for icon tiles, the logo's sky to violet. Decorative: white text on it is for icons only. */
 @utility bg-brand {
 	background-image: linear-gradient(135deg, var(--color-sky), var(--color-accent));
-}
-
-/*
- * Brand gradient for heading text, with darker stops than bg-brand: at least 4.5:1 on the canvas and the
- * tinted backdrop. Padded so descenders aren't clipped, and plain text when forced colours replace backgrounds.
- */
-@utility text-brand {
-	background-image: linear-gradient(120deg, #0a6fc0, #5a3fe0 55%, #c61d5a);
-	@apply bg-clip-text pb-[0.08em] text-transparent;
-	@media (forced-colors: active) {
-		color: CanvasText;
-	}
 }
 
 @layer base {

@@ -4,15 +4,17 @@
 // the same browser can always play back and put into a video. The microphone is on only while one is recorded,
 // or while a clap is listened for (clap.ts). Browser-only, but for mixing them, which is plain arithmetic.
 
-import { CameraError, problemOf } from './camera.ts';
+import { closeCamera } from './camera.ts';
 
-/** The first kind of sound file this browser's recorder writes. */
-function recordedType() {
+/** The first of these kinds of file that this browser's recorder writes, if it has a recorder. */
+export function firstRecorded(types: string[]) {
 	if (typeof MediaRecorder !== 'function') return undefined;
-	return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(
-		(type) => MediaRecorder.isTypeSupported(type)
-	);
+	return types.find((type) => MediaRecorder.isTypeSupported(type));
 }
+
+/** The kind of sound file this browser's recorder writes. */
+const recordedType = () =>
+	firstRecorded(['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus']);
 
 /** Whether this browser can record a voice. */
 export function recordsVoice() {
@@ -28,27 +30,25 @@ export const roomSound: MediaTrackConstraints = {
 	noiseSuppression: false
 };
 
-/** Opens the microphone, for a voice or with what `sound` asks, or says what went wrong, as the camera does. */
-export async function openMicrophone(
-	sound: MediaTrackConstraints | true = true
-): Promise<MediaStream> {
-	if (!recordsVoice()) throw new CameraError('unsupported');
+/** Opens the microphone, for a voice or with what `sound` asks, and gives it to a recorder. */
+export async function openRecorder(sound: MediaTrackConstraints | true) {
+	if (!recordsVoice()) throw new Error('This browser records no sound');
+	const microphone = await navigator.mediaDevices.getUserMedia({ audio: sound, video: false });
 	try {
-		return await navigator.mediaDevices.getUserMedia({ audio: sound, video: false });
+		return new VoiceRecorder(microphone);
 	} catch (error) {
-		throw new CameraError(problemOf(error));
+		closeCamera(microphone);
+		throw error;
 	}
 }
 
 export class VoiceRecorder {
-	#stream: MediaStream;
 	#recorder: MediaRecorder;
 	#chunks: Blob[] = [];
 
 	/** A recorder for an open microphone, which it lets go when it stops. */
-	constructor(stream: MediaStream) {
-		this.#stream = stream;
-		this.#recorder = new MediaRecorder(stream, {
+	constructor(microphone: MediaStream) {
+		this.#recorder = new MediaRecorder(microphone, {
 			mimeType: recordedType(),
 			audioBitsPerSecond: 96_000
 		});
@@ -69,7 +69,7 @@ export class VoiceRecorder {
 				recorder.stop();
 			});
 		}
-		for (const track of this.#stream.getTracks()) track.stop();
+		closeCamera(recorder.stream);
 		if (!this.#chunks.length) return undefined;
 		return new Blob(this.#chunks, { type: recorder.mimeType.split(';')[0] });
 	}

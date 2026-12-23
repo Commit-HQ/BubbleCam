@@ -76,7 +76,6 @@ export const en = {
 		copy: 'Something on this page broke. Going back usually helps.',
 		missingTitle: 'This page has popped',
 		missingCopy: 'Like a soap bubble. Maybe the address is wrong, or the page has moved.',
-		home: 'Back to the start',
 		app: 'Back to my cartoons'
 	},
 	app: {
@@ -232,7 +231,7 @@ export const en = {
 			mixer: 'How loud the cartoon’s sounds are, and deleting them',
 			finishRecording: 'Finish recording',
 			recording: 'Recording…',
-			hasSound: (count: number) => withSounds(count),
+			hasSound: withSounds,
 			voiceProblems: {
 				denied:
 					'The microphone isn’t allowed. Allow it for this site in the browser’s settings, then try again.',

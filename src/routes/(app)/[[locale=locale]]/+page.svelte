@@ -6,6 +6,7 @@
 	import BuildLabel from '#lib/components/BuildLabel.svelte';
 	import Bubble from '#lib/components/Bubble.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import IconTile from '#lib/components/IconTile.svelte';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import { messages } from '#lib/i18n/index.ts';
 	import { appPath, privacyPath } from '#lib/paths.ts';
@@ -26,9 +27,8 @@
 	type Card = { film: Film; cover: string | undefined };
 	let cards = $state<Card[]>();
 	let unavailable = $state(false);
-	/** The cartoon about to be deleted, and whether a grown-up guards deleting, so its question asks the sum. */
+	/** The cartoon about to be deleted. */
 	let removing = $state<Card>();
-	let guarded = $state(false);
 	let tip = $state(false);
 	let settings = $state(false);
 
@@ -36,16 +36,17 @@
 	const tipKey = 'bubblecam:home-screen-tip';
 
 	onMount(() => {
-		let covers: string[] = [];
+		let left = false;
 		void (async () => {
 			try {
 				const films = await listFilms();
 				const firsts = await getImages(films.map((film) => film.frames[0]));
+				// The page may be left before its cartoons are read, and covers made then would never be let go.
+				if (left) return;
 				cards = films.map((film) => {
 					const first = firsts.get(film.frames[0]);
 					return { film, cover: first && URL.createObjectURL(first) };
 				});
-				covers = cards.flatMap((card) => (card.cover ? [card.cover] : []));
 			} catch (error) {
 				console.error(error);
 				unavailable = true;
@@ -57,7 +58,10 @@
 		} catch {
 			tip = false;
 		}
-		return () => covers.forEach((cover) => URL.revokeObjectURL(cover));
+		return () => {
+			left = true;
+			cards?.forEach(letGo);
+		};
 	});
 
 	function hideTip() {
@@ -69,10 +73,15 @@
 		}
 	}
 
+	/** Lets a card's cover go, once the card has left the page. */
+	function letGo({ cover }: Card) {
+		if (cover) URL.revokeObjectURL(cover);
+	}
+
 	async function remove(card: Card) {
 		cards = cards?.filter((other) => other !== card);
+		letGo(card);
 		await deleteFilm(card.film.id);
-		if (card.cover) URL.revokeObjectURL(card.cover);
 	}
 </script>
 
@@ -113,9 +122,7 @@
 
 		{#if tip}
 			<aside class="mb-8 flex items-start gap-4 rounded-3xl glass p-5">
-				<span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand text-white">
-					<Icon name="share" class="size-6" />
-				</span>
+				<IconTile icon="share" />
 				<div class="grow">
 					<h2 class="text-xl">{t.app.install.iosTitle}</h2>
 					<p class="mt-1 text-muted">{t.app.install.iosCopy}</p>
@@ -158,10 +165,7 @@
 					film={card.film}
 					cover={card.cover}
 					locale={data.locale}
-					onremove={() => {
-						guarded = loadSettings().guard;
-						removing = card;
-					}}
+					onremove={() => (removing = card)}
 				/>
 			{/each}
 		</ul>
@@ -190,7 +194,7 @@
 		copy={t.app.films.removeCopy}
 		confirm={t.app.films.removeConfirm}
 		cancel={t.app.films.keep}
-		gate={guarded ? t.app.gate : undefined}
+		gate={loadSettings().guard ? t.app.gate : undefined}
 		onconfirm={() => remove(card)}
 		onclose={() => (removing = undefined)}
 	>

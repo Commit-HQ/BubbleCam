@@ -93,20 +93,18 @@ function done(transaction: IDBTransaction) {
 	});
 }
 
-/** The value a request read, once its transaction has finished. */
-async function read<T>(
-	stores: string | string[],
-	query: (transaction: IDBTransaction) => IDBRequest<T>
-) {
-	const transaction = (await database()).transaction(stores, 'readonly');
-	const request = query(transaction);
+/** The value a request read from one store, once its transaction has finished. */
+async function read<T>(from: string, query: (store: IDBObjectStore) => IDBRequest<T>) {
+	const transaction = (await database()).transaction(from, 'readonly');
+	const request = query(transaction.objectStore(from));
 	await done(transaction);
 	return request.result;
 }
 
 /**
  * Changes a film in one transaction with its pictures: `change` gets the film as stored and returns it changed,
- * or undefined to change nothing, as when the film was deleted meanwhile. Resolves with the film as saved.
+ * to be saved with the moment it was, or undefined to save nothing. A film deleted meanwhile isn't changed.
+ * Resolves with the film as saved.
  */
 async function changeFilm(
 	id: string,
@@ -118,8 +116,10 @@ async function changeFilm(
 	const reading = films.get(id) as IDBRequest<Film | undefined>;
 	reading.onsuccess = () => {
 		const film = reading.result;
-		saved = film && change(film, transaction);
-		if (saved) films.put(saved);
+		const changed = film && change(film, transaction);
+		if (!changed) return;
+		saved = { ...changed, updated: Date.now() };
+		films.put(saved);
 	};
 	await done(transaction);
 	return saved;
@@ -130,7 +130,7 @@ async function changeFilm(
  * once it hasn't changed for a minute: a film just started gets its first picture a moment after its record.
  */
 export async function listFilms(): Promise<Film[]> {
-	const films = await read<Film[]>('films', (t) => t.objectStore('films').getAll());
+	const films = await read<Film[]>('films', (store) => store.getAll());
 	const empty = films.filter(
 		(film) => film.frames.length === 0 && film.updated < Date.now() - 60000
 	);
@@ -139,7 +139,7 @@ export async function listFilms(): Promise<Film[]> {
 }
 
 export function getFilm(id: string) {
-	return read<Film | undefined>('films', (t) => t.objectStore('films').get(id));
+	return read<Film | undefined>('films', (store) => store.get(id));
 }
 
 /** Saves a new film, which gets its pictures with `addFrame`. */
@@ -154,22 +154,26 @@ export function addFrame(filmId: string, frameId: string, image: Blob, thumb: Bl
 	return changeFilm(filmId, (film, transaction) => {
 		transaction.objectStore('images').put(image, frameId);
 		transaction.objectStore('thumbs').put(thumb, frameId);
-		return { ...film, frames: [...film.frames, frameId], updated: Date.now() };
+		return { ...film, frames: [...film.frames, frameId] };
 	});
 }
 
 /** Takes a picture out of a film and deletes its files. */
 export function deleteFrame(filmId: string, frameId: string) {
 	return changeFilm(filmId, (film, transaction) => {
-		transaction.objectStore('images').delete(frameId);
-		transaction.objectStore('thumbs').delete(frameId);
+		deleteFiles(transaction, frameId);
 		return {
 			...film,
 			frames: film.frames.filter((id) => id !== frameId),
-			holds: without(film.holds, frameId),
-			updated: Date.now()
+			holds: without(film.holds, frameId)
 		};
 	});
+}
+
+/** Deletes a picture's files, as part of a change to its film. */
+function deleteFiles(transaction: IDBTransaction, frameId: string) {
+	transaction.objectStore('images').delete(frameId);
+	transaction.objectStore('thumbs').delete(frameId);
 }
 
 /** A film's holds without one picture's. */
@@ -185,7 +189,7 @@ export function holdFrame(filmId: string, frameId: string, seconds: number) {
 		if (!film.frames.includes(frameId)) return undefined;
 		const holds =
 			seconds > 0 ? { ...film.holds, [frameId]: seconds } : without(film.holds, frameId);
-		return { ...film, holds, updated: Date.now() };
+		return { ...film, holds };
 	});
 }
 
@@ -202,7 +206,7 @@ export function orderFrames(filmId: string, order: string[]) {
 			...film.frames.filter((id) => !named.has(id))
 		];
 		if (frames.every((id, index) => id === film.frames[index])) return undefined;
-		return { ...film, frames, updated: Date.now() };
+		return { ...film, frames };
 	});
 }
 
@@ -210,8 +214,7 @@ export function orderFrames(filmId: string, order: string[]) {
 export function setSound(filmId: string, layer: Layer, sound: Blob | undefined) {
 	return changeFilm(filmId, ({ [layer]: _, ...film }) => ({
 		...film,
-		...(sound && { [layer]: sound }),
-		updated: Date.now()
+		...(sound && { [layer]: sound })
 	}));
 }
 
@@ -219,39 +222,27 @@ export function setSound(filmId: string, layer: Layer, sound: Blob | undefined) 
 export function setVolume(filmId: string, layer: Layer, volume: number) {
 	return changeFilm(filmId, ({ volumes: { [layer]: _, ...others } = {}, ...film }) => {
 		const volumes = volume === 1 ? others : { ...others, [layer]: volume };
-		return {
-			...film,
-			...(Object.keys(volumes).length > 0 && { volumes }),
-			updated: Date.now()
-		};
+		return { ...film, ...(Object.keys(volumes).length > 0 && { volumes }) };
 	});
 }
 
 /** Sets how many pictures a film shows in a second. */
 export function setFps(filmId: string, fps: number) {
-	return changeFilm(filmId, (film) =>
-		film.fps === fps ? undefined : { ...film, fps, updated: Date.now() }
-	);
+	return changeFilm(filmId, (film) => (film.fps === fps ? undefined : { ...film, fps }));
 }
 
 /** Deletes a film with all its pictures. */
 export async function deleteFilm(id: string) {
-	const transaction = (await database()).transaction(['films', 'images', 'thumbs'], 'readwrite');
-	const films = transaction.objectStore('films');
-	const reading = films.get(id) as IDBRequest<Film | undefined>;
-	reading.onsuccess = () => {
-		for (const frame of reading.result?.frames ?? []) {
-			transaction.objectStore('images').delete(frame);
-			transaction.objectStore('thumbs').delete(frame);
-		}
-		films.delete(id);
-	};
-	await done(transaction);
+	await changeFilm(id, (film, transaction) => {
+		for (const frame of film.frames) deleteFiles(transaction, frame);
+		transaction.objectStore('films').delete(id);
+		return undefined;
+	});
 }
 
 /** A picture, full size, as JPEG. */
 export function getImage(frameId: string) {
-	return read<Blob | undefined>('images', (t) => t.objectStore('images').get(frameId));
+	return read<Blob | undefined>('images', (store) => store.get(frameId));
 }
 
 /** The given pictures' files from one store, read in one transaction. Pictures without one are left out. */

@@ -5,16 +5,16 @@
 // its seconds beyond its turn. A film can also play through just once, for a voice to be recorded over it.
 // Browser-only.
 
-import { decode } from './decode.ts';
+import { decode, draw } from './decode.ts';
 
 /** How many pictures are decoded ahead of the one on screen. */
 const ahead = 10;
 
 export class Player {
 	#canvas: HTMLCanvasElement;
-	#load: (frameId: string) => Promise<Blob | undefined>;
 	#frames: string[] = [];
-	#fps = 8;
+	/** How many pictures show in a second, which can change while playing. */
+	fps = 8;
 	#holds: Record<string, number> = {};
 	/** Whether the film plays through once, and whether its last picture has been shown. */
 	#once = false;
@@ -32,9 +32,8 @@ export class Player {
 	/** Called when a film that plays once has shown its last picture for its turn. */
 	onend: (() => void) | undefined;
 
-	constructor(canvas: HTMLCanvasElement, load: (frameId: string) => Promise<Blob | undefined>) {
+	constructor(canvas: HTMLCanvasElement) {
 		this.#canvas = canvas;
-		this.#load = load;
 	}
 
 	/**
@@ -45,7 +44,7 @@ export class Player {
 		this.stop();
 		if (!frames.length) return;
 		this.#frames = frames;
-		this.#fps = fps;
+		this.fps = fps;
 		this.#holds = holds;
 		this.#once = once;
 		this.#last = false;
@@ -53,11 +52,6 @@ export class Player {
 		this.#due = performance.now();
 		this.#prefetch();
 		this.#frame = requestAnimationFrame(this.#tick);
-	}
-
-	/** Changes the speed while playing. */
-	set fps(fps: number) {
-		this.#fps = fps;
 	}
 
 	stop() {
@@ -82,12 +76,9 @@ export class Player {
 		this.#index = (shown + 1) % count;
 		this.#last = this.#once && shown === count - 1;
 		if (picture) {
-			const context = this.#canvas.getContext('2d')!;
-			if (this.#canvas.width !== picture.width) this.#canvas.width = picture.width;
-			if (this.#canvas.height !== picture.height) this.#canvas.height = picture.height;
-			context.drawImage(picture, 0, 0);
+			draw(this.#canvas, picture);
 			this.onshow?.(shown);
-			const step = 1000 / this.#fps;
+			const step = 1000 / this.fps;
 			const stay = step + (this.#holds[this.#frames[shown]] ?? 0) * 1000;
 			// Keep time, unless a slow decode left playing more than a picture behind.
 			this.#due = now - this.#due > step ? now + stay : this.#due + stay;
@@ -106,7 +97,7 @@ export class Player {
 			const index = (this.#index + step) % count;
 			if (this.#ready.has(index) || this.#loading.has(index)) continue;
 			this.#loading.add(index);
-			void decode(this.#load, this.#frames[index]).then((picture) => {
+			void decode(this.#frames[index]).then((picture) => {
 				if (run !== this.#run) return picture?.close();
 				this.#loading.delete(index);
 				this.#ready.set(index, picture);

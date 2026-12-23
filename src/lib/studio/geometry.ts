@@ -16,7 +16,7 @@ export type Shape = 'auto' | Orientation;
 export const longSide = 1280;
 
 /** The height of a picture's thumbnail in the strip, in pixels: twice its height on screen, for sharp screens. */
-export const thumbHeight = 144;
+const thumbHeight = 144;
 
 /** Whether a picture lies or stands. A square one lies. */
 export function orientationOf({ width, height }: Size): Orientation {

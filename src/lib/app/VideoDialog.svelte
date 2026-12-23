@@ -2,11 +2,10 @@
 	import { onMount } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
-	import type { Film } from '#lib/studio/films.ts';
-	import { decode } from '#lib/studio/decode.ts';
-	import { getImage, hasSound } from '#lib/studio/films.ts';
+	import { show } from '#lib/studio/decode.ts';
+	import { hasSound, type Film } from '#lib/studio/films.ts';
 	import { loopChoices, type Quality } from '#lib/studio/settings.ts';
-	import { canShare, fileName, makeVideo, type Video } from '#lib/studio/video.ts';
+	import { canShare, fileName, makeVideo } from '#lib/studio/video.ts';
 
 	// Making the film's video, then handing it on: shared to another app where the device can, such as the photo
 	// library or a messaging app, or saved as a file. Sharing needs a fresh tap, so it waits for one once the
@@ -15,7 +14,7 @@
 	let {
 		film,
 		quality,
-		loops: chosen = 1,
+		loops,
 		onloops,
 		t,
 		onclose
@@ -23,8 +22,8 @@
 		film: Film;
 		/** How finely the video is encoded, from the settings. */
 		quality: Quality;
-		/** How many times the video plays the cartoon, and what keeps another choice: the advanced tools' own. */
-		loops?: number;
+		/** How many times the video plays the cartoon, and what sets another number: the advanced tools' own. */
+		loops: number;
 		onloops?: (loops: number) => void;
 		t: Messages['app']['video'];
 		onclose: () => void;
@@ -35,14 +34,11 @@
 	let phase = $state<'making' | 'ready' | 'failed'>('making');
 	let done = $state(0);
 	let video = $state<{ url: string; file: File }>();
-	// svelte-ignore state_referenced_locally: the dialog starts from what was chosen last, then keeps its own.
-	let loops = $state(chosen);
 	const making = new AbortController();
 	const total = $derived(film.frames.length * loops);
 
 	function repeat(times: number) {
 		if (times === loops || phase === 'making') return;
-		loops = times;
 		onloops?.(times);
 		if (video) URL.revokeObjectURL(video.url);
 		video = undefined;
@@ -53,7 +49,7 @@
 		phase = 'making';
 		done = 0;
 		try {
-			const made: Video = await makeVideo(film, {
+			const made = await makeVideo(film, {
 				progress: (count) => (done = count),
 				canvas: canvas!,
 				signal: making.signal,
@@ -84,14 +80,7 @@
 		dialog.showModal();
 		// The film's first picture while its video is made, which a browser that records the film as it plays
 		// then plays over.
-		void decode(getImage, film.frames[0]).then((picture) => {
-			if (picture && canvas && phase === 'making') {
-				canvas.width = picture.width;
-				canvas.height = picture.height;
-				canvas.getContext('2d')!.drawImage(picture, 0, 0);
-			}
-			picture?.close();
-		});
+		void show(canvas, film.frames[0], () => phase === 'making');
 		void make();
 		return () => {
 			making.abort();

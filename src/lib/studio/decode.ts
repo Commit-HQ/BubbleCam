@@ -1,14 +1,34 @@
-// Decoding a film's pictures for drawing, on the page or in a worker.
+// Decoding a film's pictures, on the page or in a worker, and drawing them on the page.
+
+import { getImage } from './films.ts';
 
 /** A picture of a film, decoded for drawing, or null if it can't be read. */
-export async function decode(
-	load: (frameId: string) => Promise<Blob | undefined>,
-	frameId: string
-) {
+export async function decode(frameId: string) {
 	try {
-		const blob = await load(frameId);
+		const blob = await getImage(frameId);
 		return blob ? await createImageBitmap(blob) : null;
 	} catch {
 		return null;
 	}
+}
+
+/** Draws a picture on a canvas of its own size. Resizing a canvas clears it, so it's done only for another size. */
+export function draw(
+	canvas: HTMLCanvasElement,
+	picture: ImageBitmap | HTMLCanvasElement | OffscreenCanvas
+) {
+	if (canvas.width !== picture.width) canvas.width = picture.width;
+	if (canvas.height !== picture.height) canvas.height = picture.height;
+	canvas.getContext('2d')!.drawImage(picture, 0, 0);
+}
+
+/** Shows a picture of a film on a canvas, if it's still `wanted` there once it has been decoded. */
+export async function show(
+	canvas: HTMLCanvasElement | undefined,
+	frameId: string,
+	wanted: () => boolean
+) {
+	const picture = await decode(frameId);
+	if (picture && canvas && wanted()) draw(canvas, picture);
+	picture?.close();
 }

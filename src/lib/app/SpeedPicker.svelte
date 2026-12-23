@@ -23,11 +23,7 @@
 	];
 </script>
 
-<div
-	class="flex gap-1 rounded-full bg-night/70 p-1.5 ring-1 ring-white/15 backdrop-blur-md"
-	role="group"
-	aria-label={t.speed}
->
+<div class="flex gap-1 rounded-full smoked p-1.5" role="group" aria-label={t.speed}>
 	{#each options as option (option.speed)}
 		<button
 			type="button"
