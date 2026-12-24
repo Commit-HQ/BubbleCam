@@ -2,6 +2,10 @@
 
 What's new in each version of BubbleCam, newest first. The version a page was built from is in the footer of the landing pages and the cartoons' page.
 
+## 0.5.1 (2026-12-24)
+
+- A link to BubbleCam, sent in a message or shared on a social network, shows a picture of the studio with its reel and a few words about the app.
+
 ## 0.5.0 (2026-12-24)
 
 A reel of pictures, and a cartoon as large as the screen.
