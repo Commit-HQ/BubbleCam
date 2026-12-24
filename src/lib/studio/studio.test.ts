@@ -130,6 +130,23 @@ describe('the camera and the microphone', () => {
 		expect(opened()).toEqual(['microphone']);
 	});
 
+	it('gives up a sound that is being counted down to at the big button, and plays on', async () => {
+		await studio.record();
+		studio.press();
+		await settled();
+		expect([studio.mode, studio.taking, studio.counting]).toEqual(['play', undefined, 0]);
+		expect(opened()).toEqual([]);
+	});
+
+	it('stops the film at the picture it shows, and goes back to the camera at the big button', async () => {
+		studio.play();
+		studio.showing = 1;
+		studio.pause();
+		expect([studio.mode, studio.selected]).toEqual(['review', 1]);
+		studio.press();
+		expect(studio.mode).toBe('live');
+	});
+
 	it('plays nothing once it has closed', async () => {
 		studio.play();
 		studio.close();

@@ -5,6 +5,7 @@ import type { Messages } from './en.ts';
 
 const plural = new Intl.PluralRules('hr');
 const seconds = new Intl.NumberFormat('hr', { maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat('hr', { style: 'percent' });
 
 /** „1 sličica”, „3 sličice”, „24 sličice”, „25 sličica”. */
 function pictures(count: number) {
@@ -126,7 +127,7 @@ export const hr: Messages = {
 			},
 			lock: {
 				title: 'Zaključaj okretanje zaslona',
-				hint: 'Dok se crtić snima, zaslon ostaje okrenut kao crtić. U pregledniku se studio zato otvara preko cijelog zaslona.',
+				hint: 'Dok se crtić snima, zaslon ostaje okrenut kao crtić.',
 				apple:
 					'Na iPhoneu i iPadu okretanje zaslona zaključajte u Kontrolnom centru. Web-stranica to ondje ne može.'
 			},
@@ -136,7 +137,7 @@ export const hr: Messages = {
 			},
 			sounds: {
 				title: 'Zvukovi',
-				hint: 'Škljocaj pri snimanju i pucanj balončića pri brisanju sličice. Zvukovi crtića čuju se i kad su isključeni.'
+				hint: 'Škljocaj pri snimanju, kuckanje koluta sa sličicama i pucanj balončića pri brisanju sličice. Zvukovi crtića čuju se i kad su isključeni.'
 			},
 			guard: {
 				title: 'Zaštita brisanja',
@@ -168,6 +169,7 @@ export const hr: Messages = {
 			done: 'Gotovo'
 		},
 		seconds: (value: number) => `${seconds.format(value)} s`,
+		percent: (value: number) => percent.format(value),
 		install: {
 			button: 'Instaliraj',
 			iosTitle: 'Stavi BubbleCam na početni zaslon',
@@ -188,7 +190,7 @@ export const hr: Messages = {
 			save: 'Napravi video',
 			speed: 'Brzina',
 			speeds: { slow: 'Polako', walk: 'Hodom', fast: 'Brzo' },
-			strip: 'Sličice',
+			reel: 'Sličice',
 			frame: (index: number) => `Sličica ${index}`,
 			hint: 'Stavi igračku pred kameru i pritisni crveni gumb!',
 			hintNext: 'Sad je malo pomakni i opet škljocni.',
@@ -226,7 +228,8 @@ export const hr: Messages = {
 					music: 'Glazba je obrisana'
 				}
 			},
-			mixer: 'Glasnoća i brisanje zvukova crtića',
+			voice: 'Glas u crtiću',
+			mixer: 'Zvukovi crtića',
 			finishRecording: 'Završi snimanje',
 			recording: 'Snimam…',
 			recordingIn: (seconds: number) => `Snimanje za ${seconds}`,
@@ -251,11 +254,8 @@ export const hr: Messages = {
 				still: 'Kad se umiri',
 				clap: 'Na pljesak'
 			},
-			still: { waiting: 'Pomakni igračku', moving: 'Miče se…', settling: 'Mirno…' },
-			clap: 'Pljesni!',
 			hold: 'Zadrži ovu sličicu na zaslonu',
-			moveEarlier: 'Pomakni ovu sličicu ranije',
-			moveLater: 'Pomakni ovu sličicu kasnije',
+			carry: 'Premjesti ovu sličicu',
 			moved: (index: number) => `Sličica je sada ${index}. po redu`,
 			starting: 'Palim kameru…',
 			problems: {

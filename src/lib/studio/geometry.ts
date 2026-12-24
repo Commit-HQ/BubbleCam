@@ -15,8 +15,12 @@ export type Shape = 'auto' | Orientation;
 /** The long side of a film's pictures, in pixels: 720p, sharp for a cartoon on a phone or a TV, and light to keep. */
 export const longSide = 1280;
 
-/** The height of a picture's thumbnail in the strip, in pixels: twice its height on screen, for sharp screens. */
+/** The height of a picture's thumbnail, in pixels: twice as tall as the reel shows it, for sharp screens. */
 const thumbHeight = 144;
+
+/** A number kept between two others. */
+export const clamp = (low: number, value: number, high: number) =>
+	Math.min(high, Math.max(low, value));
 
 /** Whether a picture lies or stands. A square one lies. */
 export function orientationOf({ width, height }: Size): Orientation {

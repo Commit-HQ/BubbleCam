@@ -1,5 +1,5 @@
 // The studio's state: the film being shot, its pictures, the camera, and what the viewfinder shows. Pictures show
-// in the strip and the ghost the moment they're taken, and are written to the device a moment later, once
+// in the reel and the ghost the moment they're taken, and are written to the device a moment later, once
 // encoded. Every change to the device's films waits for the ones before it (`#write`), so they're saved in the
 // order they were made: a picture deleted just after it was taken is deleted after it's saved, and a film is
 // played or made into a video only once every picture in it can be read back. What a grown-up set for the studio
@@ -16,7 +16,7 @@
 // long as the trigger does. Both are off whenever the studio opens. Browser-only.
 
 import { Claps, Ear, earConstraints, hearEvery } from './clap.ts';
-import { show } from './decode.ts';
+import { draw, show } from './decode.ts';
 import {
 	closeCamera,
 	countCameras,
@@ -89,7 +89,7 @@ export function speedOf(fps: number): Speed {
 	);
 }
 
-/** A picture in the strip, with its thumbnail once it has been encoded. */
+/** A picture of the film, with its thumbnail once it has been encoded. */
 export type Frame = { id: string; thumb: Blob | undefined };
 
 /** What the viewfinder shows: the camera, one picture taken earlier, or the film playing. */
@@ -417,6 +417,17 @@ export class Studio {
 	}
 
 	/**
+	 * The big button: a picture while the camera shows, the end of a sound being recorded, and otherwise the way
+	 * back to the camera. A sound that's only being counted down to is given up, and the film plays on.
+	 */
+	press() {
+		if (this.recording) this.finishRecording();
+		else if (this.taking) this.play();
+		else if (this.mode === 'live') this.shoot();
+		else this.live();
+	}
+
+	/**
 	 * The big button, pressed while the camera shows: it takes a picture, or with the self-timer starts the
 	 * countdown to one, or stops a countdown under way. It then rests: presses that follow within its rest are
 	 * the same press, to a child, whose second one would otherwise stop the countdown the first one started.
@@ -582,15 +593,15 @@ export class Studio {
 		this.#deaf = performance.now() + Math.max(this.rest, ownSound);
 		this.#write(async () => {
 			const files = await picture.catch(() => undefined);
-			// A picture that couldn't be encoded leaves the strip as if it had been deleted.
+			// A picture that couldn't be encoded leaves the film as if it had been deleted.
 			if (!files) {
 				this.frames = this.frames.filter((frame) => frame.id !== id);
 				return;
 			}
-			// One deleted while it was being encoded has left the strip, and isn't kept.
+			// One deleted while it was being encoded has left the film, and isn't kept.
 			const frame = this.frames.find((frame) => frame.id === id);
 			if (!frame) return;
-			// The strip shows the thumbnail as soon as it's encoded, whether or not the device can keep it.
+			// The reel shows the thumbnail as soon as it's encoded, whether or not the device can keep it.
 			frame.thumb = files.thumb;
 			await addFrame(film.id, id, files.image, files.thumb);
 		});
@@ -648,21 +659,15 @@ export class Studio {
 		if (looked) this.selected = this.frames.findIndex((other) => other.id === looked);
 	}
 
-	/** Keeps the pictures' order after `move`, and shows the last one as the ghost, which may be another now. */
-	moved() {
+	/**
+	 * Keeps the pictures' order after `move`, which has left the picture at `index`, and shows the last one as the
+	 * ghost, which may be another now.
+	 */
+	moved(index: number) {
 		const order = this.frames.map((frame) => frame.id);
+		this.event = { type: 'moved', count: index + 1 };
 		this.#change((film) => orderFrames(film, order));
 		this.#drawGhost();
-	}
-
-	/** Moves the picture being looked at one place earlier or later: what dragging does, for one press. */
-	shift(by: -1 | 1) {
-		const to = this.selected + by;
-		if (this.mode !== 'review' || !this.frames[to]) return;
-		this.move(this.selected, to);
-		this.moved();
-		this.event = { type: 'moved', count: to + 1 };
-		tap();
 	}
 
 	/** Zooms the camera's picture in, for the pictures taken from now on. */
@@ -689,7 +694,7 @@ export class Studio {
 
 	/**
 	 * Holds the picture being looked at on screen for `seconds` beyond its turn, on the page. `held` then keeps
-	 * it on the device, once the slider has been let go.
+	 * it on the device, once the reel has been let go.
 	 */
 	hold(seconds: number) {
 		const frame = this.frames[this.selected];
@@ -718,6 +723,16 @@ export class Studio {
 		const wanted = () => this.mode === 'review' && this.frames[this.selected]?.id === id;
 		// The picture may still be on its way to the device.
 		this.#write(() => show(this.#screen, id, wanted));
+	}
+
+	/**
+	 * Shows a picture in passing, as the reel turns over it: a small copy at once, where there is one. `select`
+	 * then shows the picture itself, once the reel stops at it.
+	 */
+	flick(index: number, copy?: ImageBitmap) {
+		if (this.mode === 'review') this.selected = index;
+		else this.select(index);
+		if (copy && this.#screen) draw(this.#screen, copy);
 	}
 
 	/** Back to the camera. */
@@ -765,6 +780,11 @@ export class Studio {
 		});
 	}
 
+	/** Stops the film that plays at the picture it was at. */
+	pause() {
+		if (this.mode === 'play') this.select(Math.max(0, this.showing));
+	}
+
 	/** Starts the film's sounds together, each as loud as it's set. */
 	#speak() {
 		const heard = layers.flatMap((layer) => {
@@ -777,7 +797,7 @@ export class Studio {
 
 	/**
 	 * Sets how loud one of the film's sounds plays, on the page and in what's playing. `keepVolume` then keeps
-	 * it on the device, once the slider has been let go.
+	 * it on the device, once the reel has been let go.
 	 */
 	setVolume(layer: Layer, volume: number) {
 		this.volumes[layer] = within(volumeRange, volume);

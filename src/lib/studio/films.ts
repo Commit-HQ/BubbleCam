@@ -1,5 +1,5 @@
 // The cartoons a device keeps, in IndexedDB, which pages and workers share: each film's record, and each of its
-// pictures as two JPEG files, the picture itself and its thumbnail for the strip. Records and files are in
+// pictures as two JPEG files, the picture itself and its thumbnail for the reel. Records and files are in
 // separate stores, so opening a film reads its small thumbnails and never every full picture. A film's sounds,
 // up to three recordings that play together (what's said, the noises around it, and music), are part of its
 // record: the browser reads such a file only when it's played. Nothing here leaves the device.
@@ -194,7 +194,7 @@ export function holdFrame(filmId: string, frameId: string, seconds: number) {
 }
 
 /**
- * Puts a film's pictures in the given order. The order comes from the studio's strip, so it's followed only
+ * Puts a film's pictures in the given order. The order comes from the studio's reel, so it's followed only
  * for pictures the film has, and a picture it doesn't name keeps its place after the rest.
  */
 export function orderFrames(filmId: string, order: string[]) {
@@ -258,7 +258,7 @@ async function getFiles(store: 'images' | 'thumbs', frameIds: string[]) {
 	return found;
 }
 
-/** The thumbnails of the given pictures, for the strip. */
+/** The thumbnails of the given pictures, for the reel. */
 export function getThumbs(frameIds: string[]) {
 	return getFiles('thumbs', frameIds);
 }

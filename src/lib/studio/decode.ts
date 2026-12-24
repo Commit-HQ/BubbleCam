@@ -2,11 +2,14 @@
 
 import { getImage } from './films.ts';
 
-/** A picture of a film, decoded for drawing, or null if it can't be read. */
-export async function decode(frameId: string) {
+/** A picture of a film, decoded for drawing, at its own size or `width` pixels wide, or null if it can't be read. */
+export async function decode(frameId: string, width?: number) {
 	try {
 		const blob = await getImage(frameId);
-		return blob ? await createImageBitmap(blob) : null;
+		if (!blob) return null;
+		return await (width
+			? createImageBitmap(blob, { resizeWidth: width })
+			: createImageBitmap(blob));
 	} catch {
 		return null;
 	}

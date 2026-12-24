@@ -1,45 +1,76 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import FrameStrip from '#lib/app/FrameStrip.svelte';
+	import { arrange, insetsAt, type Room } from '#lib/app/arrange.ts';
 	import GateDialog from '#lib/app/GateDialog.svelte';
-	import ShutterButton from '#lib/app/ShutterButton.svelte';
+	import { gateOf } from '#lib/app/reel.ts';
+	import StudioControls from '#lib/app/StudioControls.svelte';
 	import VideoDialog from '#lib/app/VideoDialog.svelte';
 	import Viewfinder from '#lib/app/Viewfinder.svelte';
-	import { pillButton, roundButton, smallButton } from '#lib/app/ui.ts';
-	import Icon from '#lib/components/Icon.svelte';
 	import { messages } from '#lib/i18n/index.ts';
 	import { appPath } from '#lib/paths.ts';
 	import type { Film } from '#lib/studio/films.ts';
+	import { fillScreen } from '#lib/studio/fullscreen.ts';
 	import { orientationOf } from '#lib/studio/geometry.ts';
-	import { heldAs, lockRotation, locksRotation } from '#lib/studio/rotation.ts';
+	import { heldAs, lockRotation, locksRotation, turnedBy } from '#lib/studio/rotation.ts';
 	import { wake } from '#lib/studio/sound.ts';
 	import { Studio } from '#lib/studio/studio.svelte.ts';
 	import { onMount } from 'svelte';
 	import type { PageProps } from './$types';
 
-	// The studio, where a cartoon is shot: the camera with the ghost of the last picture, the big red button, the
-	// strip of pictures, and play. A tablet stands landscape, with the buttons down the side; a phone held upright
-	// has them under the picture, where thumbs reach. The cartoon in the address opens; without one, the first
-	// picture starts a new cartoon, which the address then names, so going back to it or reloading returns to it.
-	// What a grown-up chose in the settings shows here: the advanced tools add a button for the zoom and the
-	// ghost's strength to the top bar, and the screen is kept from turning where that was asked and can be done.
-	// That button opens the tools of whatever the picture shows: the camera's while the camera shows, and the
-	// cartoon's three sounds while it plays. From a picture being looked at, it goes back to the camera's.
-	// With the self-timer on, a small button on the big one's shoulder makes it count down again after each
-	// picture, so the pictures take themselves until the big button is pressed.
+	// The studio, where a cartoon is shot: the picture, as large as the screen has room for, and the reel with the
+	// big button and the others around it (StudioControls.svelte). The reel is beside the picture or under it,
+	// whichever leaves the picture larger (arrange.ts), and rolls aside while the cartoon plays, so there it's
+	// larger still. The cartoon in the address opens; without one, the first picture starts a new cartoon, which
+	// the address then names, so going back to it or reloading returns to it. What a grown-up chose in the settings
+	// shows here: the advanced tools have buttons of their own, and the screen is kept from turning where that was
+	// asked and can be done.
 	let { data }: PageProps = $props();
 	const t = $derived(messages[data.locale].app);
 
 	const studio = new Studio();
+	/** Whether the cartoon waits, where it was watched, for its video to be made, or for the sum before that. */
+	let away = $state(false);
+	/** Whether the sum is being asked, where a grown-up guards making a video. */
+	let asking = $state(false);
 	/** The cartoon whose video is being made, while its dialog is open. */
 	let saving = $state.raw<Film>();
-	/** Whether the sum is being asked before a video, where a grown-up guards making one. */
-	let asking = $state(false);
-	/** Whether the sliders for the zoom and the ghost's strength are open over the camera. */
-	let tools = $state(false);
-	/** Whether the cartoon's three sounds are open over it while it plays. */
-	let mixer = $state(false);
+	/** Whether a finger has held the reel since it stopped the cartoon. */
+	let scrubbing = $state(false);
+
+	/** The screen's size, once the page runs, and the element whose padding is what a notch and the like take. */
+	let width = $state(0);
+	let height = $state(0);
+	let edges = $state<HTMLElement>();
+	/** Counts the turns of the device: one turned right round has its notch on the other side of the same screen. */
+	let turned = $state(0);
+	const room = $derived.by((): Room | undefined => {
+		void turned;
+		if (!width || !height || !edges) return undefined;
+		const style = getComputedStyle(edges);
+		const inset = (side: string) => parseFloat(style.getPropertyValue(`padding-${side}`)) || 0;
+		const insets = {
+			top: inset('top'),
+			right: inset('right'),
+			bottom: inset('bottom'),
+			left: inset('left')
+		};
+		return { width, height, insets: insetsAt(insets, turnedBy()) };
+	});
+	/** Whether the reel is rolled aside: the cartoon plays, or waits where it was watched. */
+	const aside = $derived(studio.mode === 'play' || scrubbing || away);
+	const place = $derived.by(() => {
+		if (!room) return undefined;
+		// Until the camera shows what it sees, a new cartoon most likely lies or stands as the screen does.
+		const lies = { width: 16, height: 9 };
+		const stands = { width: 9, height: 16 };
+		return arrange(
+			room,
+			studio.shape ?? (orientationOf(room) === 'landscape' ? lies : stands),
+			aside
+		);
+	});
+
 	const said = $derived.by(() => {
 		const event = studio.event;
 		switch (event?.type) {
@@ -58,29 +89,11 @@
 		}
 	});
 
-	/** The big button: a picture, or back to the camera from a picture or the film playing. */
-	function shutter() {
-		if (studio.mode === 'live') studio.shoot();
-		else studio.live();
-	}
-
-	/** The top bar's button for the advanced tools: those of what the picture shows. */
-	function openTools() {
-		if (studio.mode === 'play') mixer = !mixer;
-		else if (studio.mode === 'live') tools = !tools;
-		else {
-			studio.live();
-			tools = true;
-		}
-	}
-
-	function playOrStop() {
-		if (studio.mode === 'play') studio.live();
-		else studio.play();
-	}
-
+	/** Makes a video of the cartoon that plays, which stops for it, and afterwards plays on. */
 	function save() {
-		studio.live();
+		if (away) return;
+		away = true;
+		studio.pause();
 		// The tap is what lets a video that's recorded as the cartoon plays hear the cartoon's sounds.
 		if (studio.sounded) wake();
 		if (studio.settings.guardVideo) asking = true;
@@ -90,10 +103,19 @@
 	async function make() {
 		asking = false;
 		saving = await studio.saved();
+		if (!saving) watch();
+	}
+
+	/** Back to watching the cartoon, from its video or the sum before it. */
+	function watch() {
+		asking = false;
+		saving = undefined;
+		away = false;
+		studio.play();
 	}
 
 	/** Back to the cartoons, once the last pictures are saved, so the cartoon there has them all. */
-	async function back(event: MouseEvent) {
+	async function leave(event: MouseEvent) {
 		event.preventDefault();
 		await studio.saved();
 		await goto(appPath(data.locale));
@@ -101,16 +123,16 @@
 
 	/**
 	 * Keys for a computer's keyboard, and for the remote shutters sold for selfies, which press Enter or a
-	 * volume key: Space or Enter takes a picture, unless a button has the focus and takes the key itself.
+	 * volume key: Space or Enter presses the big button, unless another button has the focus and takes the key
+	 * itself. The reel, which has the focus once it's been turned with the arrows, has no use for either.
 	 */
 	function keys(event: KeyboardEvent) {
-		if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey) return;
-		if (saving || asking) return;
-		const onControl = (event.target as Element).closest?.('button, a, input, select, textarea');
+		if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || away) return;
+		const onButton = (event.target as Element).closest?.('button, a');
 		switch (event.key) {
 			case ' ':
 			case 'Enter':
-				if (onControl) return;
+				if (onButton) return;
 				break;
 			case 'AudioVolumeUp':
 			case 'AudioVolumeDown':
@@ -120,7 +142,8 @@
 				event.preventDefault();
 				return studio.remove();
 			case 'p':
-				return playOrStop();
+				if (studio.taking) return studio.press();
+				return studio.mode === 'play' ? studio.pause() : studio.play();
 			case 'g':
 				studio.ghost = !studio.ghost;
 				return;
@@ -128,13 +151,14 @@
 				return;
 		}
 		event.preventDefault();
-		shutter();
+		studio.press();
 	}
 
 	onMount(() => {
 		studio.onstart = (id) =>
 			void goto(appPath(data.locale, { id }), { replace: true, shallow: true });
 		studio.configure();
+		const shrink = fillScreen();
 		// The screen is kept as the cartoon lies or stands; a new one's shape is the one chosen for new cartoons,
 		// or else the way the device is held as the studio opens.
 		let turn: (() => void) | undefined;
@@ -164,13 +188,12 @@
 		};
 		void awake();
 		document.addEventListener('visibilitychange', visibility);
-		addEventListener('keydown', keys);
 		return () => {
 			document.removeEventListener('visibilitychange', visibility);
-			removeEventListener('keydown', keys);
 			void lock?.release().catch(() => {});
 			closed = true;
 			turn?.();
+			shrink();
 			studio.close();
 		};
 	});
@@ -182,130 +205,35 @@
 	<meta name="theme-color" content="#14132c" />
 </svelte:head>
 
-<div class="studio-room fixed inset-0 grid studio text-white">
-	<header class="top flex items-center gap-2 p-3 pb-1">
-		<a class={smallButton} href={appPath(data.locale)} aria-label={t.studio.back} onclick={back}>
-			<Icon name="arrowLeft" class="size-6" />
-		</a>
-		<p
-			class="inline-flex min-h-12 items-center gap-2 rounded-full bg-white/8 px-4 font-display text-xl font-semibold"
-			aria-hidden="true"
-		>
-			<Icon name="film" class="size-5 text-sun" />{studio.frames.length}
-			{#if studio.sounded}
-				<span class="ml-1 inline-flex items-center gap-2">
-					<Icon name="mic" class="size-5 text-sun" />{studio.sounded}
-				</span>
-			{/if}
-		</p>
-		{#if studio.sounded}<p class="sr-only">{t.studio.hasSound(studio.sounded)}</p>{/if}
-		<div class="ml-auto flex items-center gap-2">
-			{#if studio.advanced}
-				<button
-					type="button"
-					class={smallButton}
-					aria-label={studio.mode === 'play' ? t.studio.mixer : t.studio.tools}
-					aria-pressed={studio.mode === 'play' ? mixer : studio.mode === 'live' && tools}
-					disabled={studio.taking !== undefined}
-					onclick={openTools}
-				>
-					<Icon name="slidersHorizontal" class="size-6" />
-				</button>
-			{/if}
-			{#if studio.cameras > 1}
-				<button
-					type="button"
-					class={smallButton}
-					aria-label={t.studio.flip}
-					disabled={studio.camera === 'starting' || studio.taking !== undefined}
-					onclick={() => studio.flip()}
-				>
-					<Icon name="switchCamera" class="size-6" />
-				</button>
-			{/if}
-			<button
-				type="button"
-				class={pillButton}
-				aria-label={t.studio.save}
-				disabled={studio.frames.length < 2}
-				onclick={save}
-			>
-				<Icon name="clapperboard" class="size-5" />
-				<span class="max-sm:hidden">{t.studio.save}</span>
-			</button>
-		</div>
-	</header>
+<svelte:window onkeydown={keys} onorientationchange={() => turned++} />
 
-	<div class="view min-h-0 min-w-0 p-3">
-		<Viewfinder {studio} t={t.studio} seconds={t.seconds} {tools} bind:mixer />
-	</div>
-
-	<div class="strip min-w-0 px-3 pb-1">
-		<FrameStrip
-			frames={studio.frames}
-			mode={studio.mode}
-			selected={studio.selected}
-			showing={studio.showing}
-			shape={studio.shape}
-			holds={studio.holds}
-			t={t.studio}
-			movable={studio.advanced}
-			onselect={(index) => studio.select(index)}
-			onremove={() => studio.remove()}
-			onmove={(from, to) => studio.move(from, to)}
-			onmoved={() => studio.moved()}
+<!-- While the video is on its way the studio stays in view, and takes no presses. -->
+<div
+	class="studio-room fixed inset-0 studio text-white {away ? 'pointer-events-none' : ''}"
+	bind:clientWidth={width}
+	bind:clientHeight={height}
+>
+	<div bind:this={edges} class="edges invisible absolute" aria-hidden="true"></div>
+	<Viewfinder
+		{studio}
+		t={t.studio}
+		rect={place?.picture}
+		square={place?.square}
+		gate={place && gateOf(place.reel)}
+	/>
+	{#if place}
+		<StudioControls
+			{studio}
+			{t}
+			{place}
+			{aside}
+			bind:scrubbing
+			home={appPath(data.locale)}
+			onhome={leave}
+			onvideo={save}
 		/>
-	</div>
-
-	<div
-		class="controls flex items-center justify-center gap-6 p-3 landscape:flex-col landscape:gap-5"
-	>
-		<button
-			type="button"
-			class={roundButton}
-			aria-label={t.studio.ghost}
-			aria-pressed={studio.ghost}
-			onclick={() => (studio.ghost = !studio.ghost)}
-		>
-			<Icon name="ghost" class="size-7" />
-		</button>
-		<div class="relative grid">
-			<ShutterButton
-				label={studio.mode !== 'live'
-					? t.studio.camera
-					: studio.counting
-						? t.studio.stopTimer
-						: t.studio.shutter}
-				live={studio.mode === 'live'}
-				counting={studio.counting > 0}
-				shots={studio.shots}
-				rest={studio.rest}
-				disabled={studio.mode === 'live' && (studio.camera !== 'on' || !studio.loaded)}
-				onclick={shutter}
-			/>
-			{#if studio.timer > 0 && studio.mode === 'live'}
-				<button
-					type="button"
-					class="absolute -top-3 -right-4 grid size-11 place-items-center rounded-full bg-dusk text-white ring-1 ring-white/25 transition hover:bg-white/20 active:scale-90 aria-pressed:bg-sky aria-pressed:text-night aria-pressed:ring-sky motion-reduce:active:scale-100"
-					aria-label={t.studio.again}
-					aria-pressed={studio.again}
-					onclick={() => (studio.again = !studio.again)}
-				>
-					<Icon name="repeat" class="size-5" />
-				</button>
-			{/if}
-		</div>
-		<button
-			type="button"
-			class={roundButton}
-			aria-label={studio.mode === 'play' ? t.studio.stop : t.studio.play}
-			disabled={studio.frames.length < 2}
-			onclick={playOrStop}
-		>
-			<Icon name={studio.mode === 'play' ? 'square' : 'play'} class="size-7" />
-		</button>
-	</div>
-
+	{/if}
+	{#if studio.sounded}<p class="sr-only">{t.studio.hasSound(studio.sounded)}</p>{/if}
 	<p class="sr-only" aria-live="polite">{said}</p>
 </div>
 
@@ -315,7 +243,7 @@
 		copy={t.gate.video.copy}
 		open={t.gate.video.open}
 		onpass={make}
-		onclose={() => (asking = false)}
+		onclose={watch}
 	/>
 {/if}
 
@@ -326,41 +254,26 @@
 		loops={studio.settings.loops}
 		onloops={studio.advanced ? (loops) => studio.setLoops(loops) : undefined}
 		t={t.video}
-		onclose={() => (saving = undefined)}
+		onclose={watch}
 	/>
 {/if}
 
 <style>
-	/* A dark room with a soft glow from above, so the camera's picture is the brightest thing on screen. The
-	   screen's rounded corners and notches stay clear (viewport-fit=cover in app.html). */
+	/* A dark room with a soft glow from above, so the camera's picture is the brightest thing on screen. The reel's
+	   far side is past its edge: clipped, not hidden, since what's hidden still scrolls into view, as when the
+	   reel gets the focus. */
 	.studio-room {
+		overflow: hidden;
+		overflow: clip;
 		background:
 			radial-gradient(50rem 30rem at 50% -10%, rgb(107 92 255 / 0.28), transparent 70%),
 			radial-gradient(30rem 20rem at 100% 100%, rgb(63 184 255 / 0.12), transparent 70%),
 			var(--color-night);
-		grid-template-areas: 'top' 'view' 'strip' 'controls';
-		grid-template-rows: auto minmax(0, 1fr) auto auto;
-		grid-template-columns: minmax(0, 1fr);
+	}
+	/* What the screen's rounded corners, a notch, and the device's own bars take (viewport-fit=cover in app.html),
+	   for the page to read. */
+	.edges {
 		padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
 			env(safe-area-inset-left);
-	}
-	@media (orientation: landscape) {
-		.studio-room {
-			grid-template-areas: 'top controls' 'view controls' 'strip controls';
-			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-rows: auto minmax(0, 1fr) auto;
-		}
-	}
-	.top {
-		grid-area: top;
-	}
-	.view {
-		grid-area: view;
-	}
-	.strip {
-		grid-area: strip;
-	}
-	.controls {
-		grid-area: controls;
 	}
 </style>

@@ -4,7 +4,7 @@
 // they're on, so switching them off brings back the plain studio without forgetting what was chosen.
 
 import type { Keenness } from './clap.ts';
-import { longSide, type Shape } from './geometry.ts';
+import { clamp, longSide, type Shape } from './geometry.ts';
 
 export type Quality = 'small' | 'normal' | 'high';
 
@@ -61,7 +61,7 @@ export const volumeRange = { min: 0, max: 1, step: 0.05 };
 
 /** A value kept within one of these ranges. */
 export const within = (range: { min: number; max: number }, value: number) =>
-	Math.min(range.max, Math.max(range.min, value));
+	clamp(range.min, value, range.max);
 
 /** The self-timer's countdowns, in seconds: none, or long enough to take a hand away, or to get in the picture. */
 export const timerChoices = [0, 3, 5, 10];

@@ -19,8 +19,8 @@
 	// The cartoons this device keeps, newest first, after a card that starts a new one. They're read from the
 	// device in the browser, so the prerendered page has the heading, a line on what to do, and the new cartoon's
 	// card, and nothing bigger appears later than those first words, which keeps the page quick to show. A
-	// cartoon's cover is its first picture, full size: a card is several times larger than a thumbnail of the
-	// strip, most of all for a cartoon that stands.
+	// cartoon's cover is its first picture, full size: a card is several times larger than a thumbnail on the
+	// reel, most of all for a cartoon that stands.
 	let { data }: PageProps = $props();
 	const t = $derived(messages[data.locale]);
 

@@ -3,6 +3,7 @@
 
 const plural = new Intl.PluralRules('en');
 const seconds = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat('en', { style: 'percent' });
 
 /** "1 picture", "24 pictures". */
 function pictures(count: number) {
@@ -127,7 +128,7 @@ export const en = {
 			},
 			lock: {
 				title: 'Keep the screen from turning',
-				hint: 'While a cartoon is shot, the screen stays turned the way the cartoon is. In a browser, the studio opens full screen for this.',
+				hint: 'While a cartoon is shot, the screen stays turned the way the cartoon is.',
 				apple:
 					'On iPhone and iPad, lock the screen’s rotation in Control Centre. A website can’t do it there.'
 			},
@@ -137,7 +138,7 @@ export const en = {
 			},
 			sounds: {
 				title: 'Sounds',
-				hint: 'The shutter’s click, and the pop of a picture being deleted. A cartoon’s own sounds play either way.'
+				hint: 'The shutter’s click, the ticks of the reel of pictures, and the pop of a picture being deleted. A cartoon’s own sounds play either way.'
 			},
 			guard: {
 				title: 'Guard deleting',
@@ -170,6 +171,7 @@ export const en = {
 		},
 		/** A length of time, such as "1.5 s". */
 		seconds: (value: number) => `${seconds.format(value)} s`,
+		percent: (value: number) => percent.format(value),
 		install: {
 			button: 'Install',
 			iosTitle: 'Put BubbleCam on the Home Screen',
@@ -189,7 +191,7 @@ export const en = {
 			save: 'Make a video',
 			speed: 'Speed',
 			speeds: { slow: 'Slow', walk: 'Walking', fast: 'Fast' },
-			strip: 'Pictures',
+			reel: 'Pictures',
 			frame: (index: number) => `Picture ${index}`,
 			hint: 'Put a toy in front of the camera and press the red button!',
 			hintNext: 'Now move it a tiny bit and snap again.',
@@ -228,7 +230,8 @@ export const en = {
 					music: 'The music is deleted'
 				}
 			},
-			mixer: 'How loud the cartoon’s sounds are, and deleting them',
+			voice: 'The cartoon’s voice',
+			mixer: 'The cartoon’s sounds',
 			finishRecording: 'Finish recording',
 			recording: 'Recording…',
 			recordingIn: (seconds: number) => `Recording in ${seconds}`,
@@ -254,11 +257,8 @@ export const en = {
 				still: 'When it’s still',
 				clap: 'On a clap'
 			},
-			still: { waiting: 'Move the toy', moving: 'Moving…', settling: 'Hold still…' },
-			clap: 'Clap!',
 			hold: 'Hold this picture on screen',
-			moveEarlier: 'Move this picture earlier',
-			moveLater: 'Move this picture later',
+			carry: 'Move this picture',
 			moved: (index: number) => `The picture is now number ${index}`,
 			starting: 'Starting the camera…',
 			problems: {

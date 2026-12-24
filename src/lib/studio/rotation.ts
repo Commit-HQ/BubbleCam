@@ -1,7 +1,7 @@
 // Keeping a phone's or tablet's screen from turning while a cartoon is shot, when a grown-up asks for it. Only
 // Chromium browsers on Android can: an installed app locks its screen as it is, and a browser tab only while
-// it's full screen, so the studio goes full screen there. iPhones and iPads lock their screens in Control
-// Centre, which no website can reach. Browser-only.
+// it's full screen, which the studio is there from the first tap on (fullscreen.ts). iPhones and iPads lock their
+// screens in Control Centre, which no website can reach. Browser-only.
 
 import type { Orientation } from './geometry.ts';
 
@@ -33,6 +33,10 @@ export function heldAs(): Orientation {
 	if (type) return type.startsWith('portrait') ? 'portrait' : 'landscape';
 	return innerWidth >= innerHeight ? 'landscape' : 'portrait';
 }
+
+/** How far the screen is turned from how the device is usually held, in degrees. */
+export const turnedBy = () =>
+	orientation()?.angle ?? (window as { orientation?: number }).orientation ?? 0;
 
 /**
  * Keeps the screen lying or standing until the returned function is called. Where that takes full screen,
@@ -69,9 +73,14 @@ export function lockRotation(as: Orientation): () => void {
 	const tapped = () => {
 		if (needsFullScreen && !document.fullscreenElement) void attempt();
 	};
+	// A tap lets the page ask for the full screen once, and the studio may have done that before this did.
+	const changed = () => {
+		if (needsFullScreen && document.fullscreenElement) void attempt();
+	};
 	const release = () => {
 		released = true;
 		removeEventListener('pointerup', tapped);
+		document.removeEventListener('fullscreenchange', changed);
 		try {
 			screenOrientation.unlock();
 		} catch {
@@ -83,6 +92,7 @@ export function lockRotation(as: Orientation): () => void {
 	};
 
 	addEventListener('pointerup', tapped);
+	document.addEventListener('fullscreenchange', changed);
 	void attempt();
 	return release;
 }

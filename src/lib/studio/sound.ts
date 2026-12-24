@@ -1,9 +1,9 @@
 // The studio's little sounds, made on the spot with Web Audio rather than played from files: a camera's click
-// for each picture, a soap bubble's pop when one is deleted, and a tick for each second of the self-timer. A
-// film's sounds play through the same output, each as loud as it was set, so they need no tap of their own to
-// be heard. Phones on silent stay quiet in Safari, which
-// otherwise plays Web Audio regardless, and the sounds mix with, rather than stop, music playing nearby.
-// Sounds are a nicety: anything that goes wrong is ignored. Browser-only.
+// for each picture, a soap bubble's pop when one is deleted, a tick for each second of the self-timer, and the
+// reel's notches. A film's sounds play through the same output, each as loud as it was set, so they need no tap
+// of their own to be heard. Phones on silent stay quiet in Safari, which otherwise plays Web Audio regardless,
+// and the sounds mix with, rather than stop, music playing nearby. Sounds are a nicety: anything that goes wrong
+// is ignored. Browser-only.
 
 let context: AudioContext | undefined;
 let noise: AudioBuffer | undefined;
@@ -159,14 +159,22 @@ export function click() {
 
 /**
  * A tone of `pitch` hertz, or one that slides from there `to` another pitch: as loud as `volume` after `rise`
- * seconds, and gone after `length`.
+ * seconds, and gone after `length`. A triangle's wave sounds harder than a sine's.
  */
-function tone(pitch: number, rise: number, length: number, volume: number, to = pitch) {
+function tone(
+	pitch: number,
+	rise: number,
+	length: number,
+	volume: number,
+	to = pitch,
+	wave: OscillatorType = 'sine'
+) {
 	if (quiet) return;
 	try {
 		const sound = soundContext();
 		const start = sound.currentTime;
 		const source = sound.createOscillator();
+		source.type = wave;
 		source.frequency.setValueAtTime(pitch, start);
 		source.frequency.exponentialRampToValueAtTime(to, start + 0.09);
 		const gain = sound.createGain();
@@ -186,6 +194,17 @@ export const pop = () => tone(900, 0.008, 0.12, 0.35, 160);
 
 /** A soft tick for each second the self-timer counts down. */
 export const tick = () => tone(1100, 0.005, 0.07, 0.2);
+
+/**
+ * The turning reel: a notch for each picture that passes, and a knock where the film ends. They're silent while
+ * the microphone listens, which would take them for a clap.
+ */
+export const notch = () => {
+	if (!listening) tone(1500, 0.001, 0.02, 0.12, 1500, 'triangle');
+};
+export const knock = () => {
+	if (!listening) tone(320, 0.001, 0.09, 0.3, 320, 'triangle');
+};
 
 /** A tiny buzz on phones that can, felt more than heard. */
 export function tap() {
