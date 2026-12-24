@@ -16,7 +16,6 @@
 		organizationUrl,
 		repositoryUrl
 	} from '#lib/project.ts';
-	import shareImage from '#lib/assets/share.jpg';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -48,20 +47,6 @@
 		hreflang="x-default"
 		href={absoluteUrl(localizedPath(page.url.pathname, defaultLocale))}
 	/>
-
-	<!-- Link previews in messaging apps and social networks. Each page adds its own title and description. -->
-	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="BubbleCam" />
-	<meta property="og:url" content={absoluteUrl(page.url.pathname)} />
-	<meta property="og:locale" content={t.ogLocale} />
-	{#each locales.filter((locale) => locale !== data.locale) as locale (locale)}
-		<meta property="og:locale:alternate" content={messages[locale].ogLocale} />
-	{/each}
-	<meta property="og:image" content={absoluteUrl(shareImage)} />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="BubbleCam · {t.title}" />
-	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
 <a

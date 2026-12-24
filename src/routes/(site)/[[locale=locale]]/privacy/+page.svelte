@@ -1,6 +1,7 @@
 <script lang="ts">
 	import IconTile from '#lib/components/IconTile.svelte';
 	import type { IconName } from '#lib/components/Icon.svelte';
+	import LinkPreview from '#lib/components/LinkPreview.svelte';
 	import { messages } from '#lib/i18n/index.ts';
 	import { contactEmail } from '#lib/project.ts';
 	import type { PageProps } from './$types';
@@ -14,9 +15,8 @@
 <svelte:head>
 	<title>BubbleCam · {t.title}</title>
 	<meta name="description" content={t.intro} />
-	<meta property="og:title" content="BubbleCam · {t.title}" />
-	<meta property="og:description" content={t.intro} />
 </svelte:head>
+<LinkPreview locale={data.locale} title={t.title} description={t.intro} />
 
 <div class="mx-auto max-w-3xl pt-8 pb-20 lg:pt-14 lg:pb-28">
 	<h1 class="mb-5 text-5xl sm:text-6xl">{t.title}</h1>

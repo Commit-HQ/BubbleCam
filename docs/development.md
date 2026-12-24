@@ -47,7 +47,7 @@ rsvg-convert -w 64 -h 64 src/lib/assets/favicon.svg -o favicon-64.png
 magick favicon-64.png -define icon:auto-resize=32,16 static/favicon.ico
 ```
 
-`src/lib/assets/share.jpg`, the link preview, is the tablet of BubbleCam's page on Commit's site beside the logo and name, 1200 by 630 pixels; take it again from that page when either changes.
+`src/lib/assets/share.jpg`, the link preview's picture (`LinkPreview.svelte`), is the tablet of BubbleCam's page on Commit's site, holding still as it does with reduced motion, beside the logo and name, 1200 by 630 pixels. Take it again from that page when either changes, and put the same file there.
 
 ## Releasing
 
@@ -79,7 +79,7 @@ src/
   lib/
     app/                The app's screens: the studio's parts, the cartoons' cards, dialogs, installing
     assets/             The logo, the bubbles, and the link preview
-    components/         Components shared by the pages: header, icons, the bear
+    components/         Components shared by the pages: header, icons, link previews, the bear
     i18n/               Croatian and English copy
     studio/             The studio's engine: camera, pictures, storage, playing, video, sounds
     styles/             Tailwind entry, fonts, theme tokens, base styles

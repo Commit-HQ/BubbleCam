@@ -2,11 +2,14 @@
 	import { dev } from '$app/env';
 	import { afterNavigate } from '$app/navigation';
 	import '#lib/app/install.svelte.ts';
+	import LinkPreview from '#lib/components/LinkPreview.svelte';
+	import { messages } from '#lib/i18n/index.ts';
 	import { appPath, manifestPath } from '#lib/paths.ts';
 	import { onMount } from 'svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+	const t = $derived(messages[data.locale]);
 
 	// A new version comes with a new service worker, which takes over as soon as it has everything the new
 	// version needs (src/service-worker). The open app keeps running the version it started with, which the old
@@ -46,5 +49,6 @@
 <svelte:head>
 	<link rel="manifest" href={manifestPath(data.locale)} />
 </svelte:head>
+<LinkPreview locale={data.locale} title={t.title} description={t.description} />
 
 {@render children()}
