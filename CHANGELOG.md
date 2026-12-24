@@ -2,6 +2,22 @@
 
 What's new in each version of BubbleCam, newest first. The version a page was built from is in the footer of the landing pages and the cartoons' page.
 
+## 0.5.0 (2026-12-24)
+
+A reel of pictures, and a cartoon as large as the screen.
+
+- The studio is built around a reel: the cartoon's pictures are in its holes, and the red button in its middle. Turned with a finger, it plays the cartoon forwards and backwards, as fast as it's turned, and a push runs through a long one. It ticks with each picture, unless the sounds are off.
+- The camera and the cartoon are much larger, most of all on a phone on its side, and no button is over them any more. While the cartoon plays, the reel rolls aside and the cartoon takes its room.
+- On Android phones and tablets, the browser's bars make way for the studio at the first tap.
+- For the first two pictures of a cartoon, a small moving picture shows a child what to do.
+- One button beside the playing cartoon goes from one speed to the next, and pause stops at the picture that's shown.
+- The button that makes a video is where the cartoon is watched, and closing the video goes back to watching it.
+- The advanced tools and the cartoon's sounds open in the reel, in the pictures' place, instead of over the picture or beside it. Turned, the reel then zooms in, sets how strong the ghost is, or how loud a sound plays.
+- With the advanced tools, a picture goes to another place with a press and a turn of the reel, where it took a long press and a drag, and the reel sets how long a picture is held on screen.
+- On a computer, the arrow keys turn the reel, and P pauses the cartoon as well as playing it.
+- On a phone on its side, the buttons of a finished video are on the screen, where they used to be below it.
+- A video that plays the cartoon several times over no longer fails where the browser records it as it plays, as on older iPads.
+
 ## 0.4.2 (2026-12-23)
 
 - Switching cameras no longer stops a sound from being recorded: the button for it, and the one for the tools, are dimmed until the recording is over.
